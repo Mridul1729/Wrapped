@@ -1,0 +1,369 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Phases — Home &amp; Listening</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="f356ebc004771575===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#780026',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#9F1239',
+        'light-on-primary-container': '#FFADB6',
+        'light-secondary': '#006A63',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#99EFE5',
+        'light-on-secondary-container': '#006F67',
+        'light-tertiary': '#004231',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#005C45',
+        'light-on-tertiary-container': '#88D2B5',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFF8F7',
+        'light-on-background': '#251819',
+        'light-surface': '#FFF8F7',
+        'light-surface-dim': '#EDD4D5',
+        'light-surface-bright': '#FFF8F7',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FFF0F0',
+        'light-surface-container': '#FFE9EA',
+        'light-surface-container-high': '#FCE2E3',
+        'light-surface-container-highest': '#F6DDDE',
+        'light-on-surface': '#251819',
+        'light-surface-variant': '#FDDADC',
+        'light-on-surface-variant': '#594143',
+        'light-outline': '#8C7072',
+        'light-outline-variant': '#E0BEC1',
+        'light-inverse-surface': '#3C2C2E',
+        'light-inverse-on-surface': '#FFECED',
+        'light-inverse-primary': '#FFB2BA',
+        'dark-primary': '#FFB2BA',
+        'dark-on-primary': '#670020',
+        'dark-primary-container': '#9F1239',
+        'dark-on-primary-container': '#FFADB6',
+        'dark-secondary': '#80D5CB',
+        'dark-on-secondary': '#003733',
+        'dark-secondary-container': '#007068',
+        'dark-on-secondary-container': '#9AF0E5',
+        'dark-tertiary': '#8BD5B8',
+        'dark-on-tertiary': '#003829',
+        'dark-tertiary-container': '#005C45',
+        'dark-on-tertiary-container': '#88D2B5',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#1D1011',
+        'dark-on-background': '#F6DDDE',
+        'dark-surface': '#1D1011',
+        'dark-surface-dim': '#1D1011',
+        'dark-surface-bright': '#453536',
+        'dark-surface-container-lowest': '#170B0C',
+        'dark-surface-container-low': '#251819',
+        'dark-surface-container': '#2A1C1D',
+        'dark-surface-container-high': '#352627',
+        'dark-surface-container-highest': '#413132',
+        'dark-on-surface': '#F6DDDE',
+        'dark-surface-variant': '#594143',
+        'dark-on-surface-variant': '#E0BEC1',
+        'dark-outline': '#A8898C',
+        'dark-outline-variant': '#594143',
+        'dark-inverse-surface': '#F6DDDE',
+        'dark-inverse-on-surface': '#3C2C2E',
+        'dark-inverse-primary': '#B32446',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '16px',
+        'md': '20px',
+        'lg': '24px',
+        'xl': '32px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'page-margin': '20px',
+        'section': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Playfair Display"', 'sans-serif'],
+        'title': ['"Raleway"', 'sans-serif'],
+        'body': ['"Raleway"', 'sans-serif'],
+        'label': ['"Raleway"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.15px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-lg': ['24px', { lineHeight: '28px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '280ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&amp;family=Raleway:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    .glass-specular {
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.22), 0 12px 32px -8px rgba(0, 0, 0, 0.28);
+    }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased selection:bg-light-primary/20 dark:selection:bg-dark-primary/20">
+
+  <div class="relative min-h-screen w-full max-w-md mx-auto overflow-hidden flex flex-col bg-light-surface dark:bg-dark-surface">
+    <!-- Ambient Lunar Atmosphere (refracted behind Liquid Glass) -->
+    <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+      <div class="absolute -top-24 -right-20 w-80 h-80 rounded-full bg-light-primary-container/25 dark:bg-dark-primary-container/35 blur-3xl"></div>
+      <div class="absolute top-72 -left-24 w-72 h-72 rounded-full bg-light-secondary-container/40 dark:bg-dark-secondary-container/30 blur-3xl"></div>
+      <div class="absolute bottom-24 right-0 w-64 h-64 rounded-full bg-light-tertiary-container/20 dark:bg-dark-tertiary-container/25 blur-3xl"></div>
+    </div>
+
+    <!-- Shared Top Header -->
+    <header class="relative z-20 flex items-center justify-between px-page-margin pt-gutter-xl pb-gutter-md">
+      <div class="flex items-center gap-gutter-sm">
+        <div class="w-9 h-9 rounded-full bg-light-primary/15 dark:bg-dark-primary/20 border border-light-outline-variant/60 dark:border-dark-outline-variant/40 backdrop-blur-xl flex items-center justify-center">
+          <span class="material-symbols-outlined text-title-lg text-light-primary dark:text-dark-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">brightness_3</span>
+        </div>
+        <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Phases</span>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <!-- COMPONENT: chip-with-icon -->
+        <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest/75 dark:bg-dark-surface-container/65 backdrop-blur-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/40 text-light-secondary dark:text-dark-secondary">
+          <span class="material-symbols-outlined text-label-lg" aria-hidden="true">lock</span>
+          <span class="font-label text-label-sm tabular-nums" data-design-text-token="label-sm">On-Device</span>
+        </button>
+
+        <!-- COMPONENT: button-icon -->
+        <button id="theme-toggle-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Switch Moon theme" onclick="toggleMoonTheme()" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-lowest/75 dark:bg-dark-surface-container/65 backdrop-blur-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/40 text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high/80 dark:hover:bg-dark-surface-container-high/80 active:scale-95 transition-transform duration-state-change ease-state-change">
+          <span id="theme-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">light_mode</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Scrollable Main Content -->
+    <main class="relative z-10 flex-1 px-page-margin pb-28 flex flex-col gap-gutter-lg">
+
+      <!-- Time-Range Segmented Glass Tabs -->
+      <!-- COMPONENT: tabs-horizontal -->
+      <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="w-full">
+        <div role="tablist" aria-label="Listening window" class="grid grid-cols-3 p-gutter-xs rounded-full bg-light-surface-container-low/75 dark:bg-dark-surface-container/65 backdrop-blur-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/40">
+          <button role="tab" id="tab-cycle" aria-selected="true" aria-controls="panel-cycle" tabindex="0" onclick="selectWindow(&#39;cycle&#39;)" class="py-gutter-sm px-gutter-md rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-center transition-colors duration-state-change">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">This Cycle</span>
+          </button>
+          <button role="tab" id="tab-year" aria-selected="false" aria-controls="panel-year" tabindex="-1" onclick="selectWindow(&#39;year&#39;)" class="py-gutter-sm px-gutter-md rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface text-center transition-colors duration-state-change">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">2026</span>
+          </button>
+          <button role="tab" id="tab-all" aria-selected="false" aria-controls="panel-all" tabindex="-1" onclick="selectWindow(&#39;all&#39;)" class="py-gutter-sm px-gutter-md rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface text-center transition-colors duration-state-change">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">All Time</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Hero Lunar Phase & Live Tracking Glass Card -->
+      <!-- COMPONENT: card-action -->
+      <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="glass-specular relative overflow-hidden p-gutter-xl rounded-xl bg-light-surface-container-lowest/75 dark:bg-dark-surface-container/65 backdrop-blur-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/40 flex flex-col gap-gutter-lg">
+        <div class="flex items-center justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Waxing Gibbous • 78%</span>
+            <h1 class="font-headline text-headline-lg-mobile text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg-mobile">Maya&#39;s Listening Phase</h1>
+          </div>
+          <div class="w-16 h-16 shrink-0 rounded-full overflow-hidden border border-light-outline-variant/60 dark:border-dark-outline-variant/40 shadow-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDMWjSTRaiI9ufCGsCS5Zr2vBv81qM_un2mGCLErY3-YHj3lENBAC-uhCeOxIF7u8YyeMWBqNKJCRyqMsZsv7i-I7F7rhhqpAQN-bvjWqgZItghlgzn3d0J7hCwuQNGdDSkQKuqxSnL_yDDmDQDpguspTB0hJdjQriBS7mN8WlqVOn7vWBLBY9cnjWjCwA9uSPJEiSHuzXOal6PzUD9OizCsRlBVm6oyGaDtfwqm1kf76v3zUPzhAlkyQ" alt="Glowing lunar eclipse orb" class="w-full h-full object-cover" data-stitch-original-src="f55d5f44ea488b88===../../images/moon_eclipse_orb.jpg">
+          </div>
+        </div>
+
+        <!-- Live Scrobble / Local Listener Strip -->
+        <div class="p-gutter-md rounded-lg bg-light-surface-container-low/70 dark:bg-dark-surface-container-high/60 border border-light-outline-variant/50 dark:border-dark-outline-variant/30 flex items-center gap-gutter-md">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrC9MsIC6eXPqSVP_b85AoYot6yCPKRLg9vGRwJWSlqb4CoMWKrYTpUS9kyBcg-teMtJPC2izI7yc_4FhTh81YcCt6h6jH2ITfZxIi6QnFAVeIfQ4rzfT0QJC1DSGuYosu4uiGpSDEWWXZSrzmWSHhS2kCjJ2Xf5bnot3f7CZAO3mFhP6zPAOfoLwrShgfoMtTD3xKh2LeFmJ60Loajr965UoDQ8DYM6RQ8NPFwQZxVMs2ko" alt="Fred again.. album cover" class="w-12 h-12 rounded-sm object-cover shrink-0" data-stitch-original-src="a677c256b8ae0018===../../images/album_fred.jpg">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-gutter-xs">
+              <span class="material-symbols-outlined text-label-sm text-light-secondary dark:text-dark-secondary" aria-hidden="true">graphic_eq</span>
+              <span class="font-label text-label-sm text-light-secondary dark:text-dark-secondary" data-design-text-token="label-sm">Listening Now • Saved Locally</span>
+            </div>
+            <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">delilah (pull me out of this)</p>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" data-design-text-token="body-md">Fred again..</p>
+          </div>
+        </div>
+
+        <footer class="flex items-center justify-between gap-gutter-md">
+          <p class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">3,812 plays</p>
+          <!-- COMPONENT: button-primary -->
+          <a href="../wrapped-story/WrappedStory.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="shrink-0 inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-md hover:opacity-90 active:scale-95 transition-transform duration-state-change ease-state-change">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Open 2026 Recap</span>
+          </a>
+        </footer>
+      </article>
+
+      <!-- 2-Column Telemetry Bento -->
+      <section class="grid grid-cols-2 items-stretch gap-gutter-md" aria-label="Listening metrics">
+        <!-- COMPONENT: card-elevated -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="glass-specular h-full p-gutter-lg rounded-lg bg-light-surface-container-lowest/75 dark:bg-dark-surface-container/65 backdrop-blur-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/40 flex flex-col justify-between gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Minutes Logged</span>
+            <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">schedule</span>
+          </div>
+          <div>
+            <p id="stat-minutes" class="font-mono text-mono-lg tabular-nums text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-lg">1,420</p>
+            <p class="font-body text-body-md text-light-secondary dark:text-dark-secondary tabular-nums" data-design-text-token="body-md">+18% after 9 PM</p>
+          </div>
+        </article>
+
+        <!-- COMPONENT: card-elevated -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="glass-specular h-full p-gutter-lg rounded-lg bg-light-surface-container-lowest/75 dark:bg-dark-surface-container/65 backdrop-blur-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/40 flex flex-col justify-between gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Nocturnal Peak</span>
+            <span class="material-symbols-outlined text-title-md text-light-secondary dark:text-dark-secondary" aria-hidden="true">bedtime</span>
+          </div>
+          <div>
+            <p class="font-mono text-mono-lg tabular-nums text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-lg">11:24 PM</p>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">68% moonrise</p>
+          </div>
+        </article>
+      </section>
+
+      <!-- Top Rotation Glass List -->
+      <section class="flex flex-col gap-gutter-md" aria-labelledby="rotation-heading">
+        <div class="flex items-baseline justify-between">
+          <h2 id="rotation-heading" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Top Rotation</h2>
+          <a href="../recap-templates/RecapTemplates.html" class="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline" data-design-text-token="label-sm">Recap Cards</a>
+        </div>
+
+        <div class="glass-specular rounded-lg bg-light-surface-container-lowest/75 dark:bg-dark-surface-container/65 backdrop-blur-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/40 divide-y divide-light-outline-variant/40 dark:divide-dark-outline-variant/30">
+          <!-- Row 1 -->
+          <div class="p-gutter-md flex items-center gap-gutter-md">
+            <span class="font-mono text-mono-sm tabular-nums text-light-primary dark:text-dark-primary w-5 text-center" data-design-text-token="mono-sm">01</span>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC9MsIC6eXPqSVP_b85AoYot6yCPKRLg9vGRwJWSlqb4CoMWKrYTpUS9kyBcg-teMtJPC2izI7yc_4FhTh81YcCt6h6jH2ITfZxIi6QnFAVeIfQ4rzfT0QJC1DSGuYosu4uiGpSDEWWXZSrzmWSHhS2kCjJ2Xf5bnot3f7CZAO3mFhP6zPAOfoLwrShgfoMtTD3xKh2LeFmJ60Loajr965UoDQ8DYM6RQ8NPFwQZxVMs2ko" alt="Fred again.. artwork" class="w-11 h-11 rounded-sm object-cover shrink-0" data-stitch-original-src="a677c256b8ae0018===../../images/album_fred.jpg">
+            <div class="min-w-0 flex-1">
+              <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">Fred again..</p>
+              <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" data-design-text-token="body-md">UK Garage • Electronic</p>
+            </div>
+            <span class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">412 min</span>
+          </div>
+
+          <!-- Row 2 -->
+          <div class="p-gutter-md flex items-center gap-gutter-md">
+            <span class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant w-5 text-center" data-design-text-token="mono-sm">02</span>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBhB3JUmHje7jSR1O1OulaVoi0T8HXOQa5CUlEKIS5Upp4o4ENMXeRNHUIEGYGVHhme-wpA-lMo_p-wl5vVxPTmmPUHXeYpDaRb1pcHtJ8O2yob-DItXOEIqUQaDjeTXxkLUcimmCvHelFhqapUlSMP6SA1sniiZ4TTXrjgsSYZorm89mE2a_vO9RYjp3p9C2HJjofpUzpzHYdk9JzIc1iY2Nnlj5WX4xUueDwtjgys7HDrlyc44-fdVw" alt="Khruangbin artwork" class="w-11 h-11 rounded-sm object-cover shrink-0" data-stitch-original-src="58f004cfef6e56be===../../images/album_khruangbin.jpg">
+            <div class="min-w-0 flex-1">
+              <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">Khruangbin</p>
+              <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" data-design-text-token="body-md">Psychedelic Soul</p>
+            </div>
+            <span class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">318 min</span>
+          </div>
+
+          <!-- Row 3 -->
+          <div class="p-gutter-md flex items-center gap-gutter-md">
+            <span class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant w-5 text-center" data-design-text-token="mono-sm">03</span>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCun-JP3bTABMSd4FthvOfRvPHRL9G_n7shQqWlMLSD0enxnCwJ9p3twbfASZkwmYkziRb5guv4Zb2BiuWlGAVP1y8mdGH9E19ZozJTpWPy_vo2SAA0-rjtaL--l-6ooAAqeHQ_NxeYDNzZH7-x6-Vu2QCMnsufWlsulAECIJ3WJus9dIraMGLOgH0nOW5ooPFT4Q6xq_uj-61uPgetdXwOQAuvh2OKTyHdVcboo7c3CZ_q3NmLQA" alt="Caroline Polachek artwork" class="w-11 h-11 rounded-sm object-cover shrink-0" data-stitch-original-src="02cae0b691f1efd1===../../images/album_caroline.jpg">
+            <div class="min-w-0 flex-1">
+              <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">Caroline Polachek</p>
+              <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" data-design-text-token="body-md">Art Pop • Synth</p>
+            </div>
+            <span class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">264 min</span>
+          </div>
+
+          <!-- Row 4 -->
+          <div class="p-gutter-md flex items-center gap-gutter-md">
+            <span class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant w-5 text-center" data-design-text-token="mono-sm">04</span>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC7QEBvxNHvAgr9mEsWVeBOUF3qoD-PIyknHeV9yulLmATBU73LWeO_fopaeDb_gIc7jR-WkdICC07gzrSqRt_TQjGdGO5aE5PxlxJInFZvP-6h42U7cv_SvzQhVH4xNBm0PsN2rI9PtcxkAi3v9nWrFDHhAoNgBLGvNYhzv3u0QBPpIJfVrIZMHzOJw214j0vlKAuYBxRv-Jc-mTSbEq4thiPaoomslsJgyw4kNHpSkn4KphObGsCE" alt="Kaytranada artwork" class="w-11 h-11 rounded-sm object-cover shrink-0" data-stitch-original-src="17f5f1a16d9b6d76===../../images/album_kaytranada.jpg">
+            <div class="min-w-0 flex-1">
+              <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">Kaytranada</p>
+              <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" data-design-text-token="body-md">Electronic Funk</p>
+            </div>
+            <span class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">198 min</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Floating Liquid Glass Bottom Navigation Dock -->
+    <nav aria-label="Primary navigation" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-40px)] max-w-[350px]">
+      <div class="glass-specular grid grid-cols-3 p-gutter-xs rounded-full bg-light-surface-container-lowest/85 dark:bg-dark-surface-container/80 backdrop-blur-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/40">
+        <a href="PhasesHome.html" aria-current="page" class="flex flex-col items-center justify-center py-gutter-xs rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary">
+          <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">home</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+        </a>
+        <a href="../wrapped-story/WrappedStory.html" class="flex flex-col items-center justify-center py-gutter-xs rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">auto_awesome</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Story</span>
+        </a>
+        <a href="../recap-templates/RecapTemplates.html" class="flex flex-col items-center justify-center py-gutter-xs rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">style</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Templates</span>
+        </a>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    function toggleMoonTheme() {
+      const root = document.documentElement;
+      const isDark = root.classList.toggle('dark');
+      const icon = document.getElementById('theme-icon');
+      if (icon) icon.textContent = isDark ? 'light_mode' : 'dark_mode';
+    }
+
+    function selectWindow(win) {
+      const map = { cycle: '1,420', year: '42,180', all: '118,640' };
+      const el = document.getElementById('stat-minutes');
+      if (el) el.textContent = map[win] || '1,420';
+      ['cycle', 'year', 'all'].forEach((id) => {
+        const btn = document.getElementById('tab-' + id);
+        if (!btn) return;
+        const active = id === win;
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.tabIndex = active ? 0 : -1;
+        btn.className = active
+          ? 'py-gutter-sm px-gutter-md rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-center transition-colors duration-state-change'
+          : 'py-gutter-sm px-gutter-md rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface text-center transition-colors duration-state-change';
+      });
+    }
+  </script>
+
+
+</body></html>

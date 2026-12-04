@@ -1,0 +1,117 @@
+<resources>
+    <string name="app_name">Phases</string>
+    <string name="media_listener_service_label">Phases Live Scrobbler</string>
+    <string name="header_brand_title">Phases</string>
+    <string name="chip_on_device">On-Device</string>
+    <string name="chip_listening_active">Live On</string>
+    <string name="cd_moon_logo">Phases lunar crescent</string>
+    <string name="cd_toggle_theme">Switch Moon theme</string>
+    <string name="cd_on_device_vault">On-Device storage status</string>
+
+    <string name="tab_this_cycle">This Cycle</string>
+    <string name="tab_year_2026">2026</string>
+    <string name="tab_all_time">All Time</string>
+
+    <string name="hero_listening_phase">Your Listening Phase</string>
+    <string name="hero_listening_now">Listening Now • Saved Locally</string>
+    <string name="hero_listening_live">Live • %1$s</string>
+    <string name="hero_listening_paused">Paused • %1$s</string>
+    <string name="hero_open_recap">Open 2026 Wrapped</string>
+    <string name="cd_lunar_orb">Glowing lunar eclipse orb</string>
+
+    <string name="empty_vault_title">Ready to Capture Your Music</string>
+    <string name="empty_vault_body">Phases reads media notifications from Spotify, YouTube Music, Apple Music, or any player to save cover art, artists, and exact listening duration on your device.</string>
+    <string name="empty_listener_ready_title">Listener Active — Press Play</string>
+    <string name="empty_listener_ready_body">Start a song in any music app. Tracks played for 15+ seconds are logged locally with their cover art and exact duration.</string>
+
+    <string name="metric_minutes_logged">Time Logged</string>
+    <string name="metric_nocturnal_peak">Nocturnal Peak</string>
+    <string name="metric_moonrise_share">%1$d%% moonrise</string>
+
+    <string name="section_listening_rhythm">24h Lunar Rhythm</string>
+    <string name="section_sound_aura">Sound Aura</string>
+    <string name="section_top_rotation">Top Rotation</string>
+    <string name="section_recent_plays">Recent Scrobbles</string>
+    <string name="toggle_artists">Artists</string>
+    <string name="toggle_tracks">Tracks</string>
+    <string name="action_recap_cards">Recap Cards</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_story">Wrapped</string>
+    <string name="nav_templates">Cards</string>
+
+    <string name="story_header_title">2026 Lunar Wrapped</string>
+    <string name="cd_close_story">Close story</string>
+    <string name="story_slide_0_tag">Your 2026 Listening Phase</string>
+    <string name="story_slide_top_track_tag">Your #1 Track</string>
+    <string name="story_slide_1_tag">Most Played Artist</string>
+    <string name="story_slide_top5_tag">Your 2026 Top 5</string>
+    <string name="story_slide_top5_title">On Heavy Rotation</string>
+    <string name="story_slide_2_tag">Nocturnal Rhythm</string>
+    <string name="story_slide_2_title">After Moonrise</string>
+    <string name="story_slide_genres_tag">Sound Constellation</string>
+    <string name="story_slide_genres_title">Your Listening Aura</string>
+    <string name="story_slide_3_tag">Your Lunar Persona</string>
+    <string name="story_slide_3_body">Pick a Liquid Glass template to export your 2026 Phases recap.</string>
+    <string name="story_empty_title">No Plays Logged Yet</string>
+    <string name="story_empty_body">Play a few songs with Notification Access enabled or import your Spotify JSON history to unlock your interactive Wrapped story.</string>
+    <string name="story_back_home">Back to Home</string>
+    <string name="story_choose_template">Choose Recap Template</string>
+    <string name="story_prev">Prev</string>
+    <string name="story_next">Next</string>
+
+    <string name="templates_title">Recap Card Templates</string>
+    <string name="templates_subtitle">Shareable Wrapped cards generated directly from your local listening vault.</string>
+    <string name="filter_all_cards">All Cards</string>
+    <string name="filter_lunar_aura">Lunar Aura</string>
+    <string name="filter_top_orbit">Top 5 Orbit</string>
+    <string name="filter_nocturnal">Nocturnal</string>
+    <string name="filter_receipt">Receipt</string>
+    <string name="action_use_card">Use Card</string>
+    <string name="action_share_card">Share Card</string>
+    <string name="action_close">Close</string>
+
+    <string name="template_1_badge">Template 01 • 9:16 Story</string>
+    <string name="template_1_year">2026</string>
+    <string name="template_1_eyebrow">Lunar Listener Aura</string>
+    <string name="template_1_footer">Moon Phase Aura</string>
+
+    <string name="template_2_badge">Template 02 • 4:5 Feed</string>
+    <string name="template_2_tag">TOP 5</string>
+    <string name="template_2_title">2026 Orbit</string>
+    <string name="template_2_vault">Phases Vault</string>
+    <string name="template_2_footer">Top Artists Orbit</string>
+
+    <string name="template_3_badge">Template 03 • Minimal</string>
+    <string name="template_3_tag">LOCAL</string>
+    <string name="template_3_eyebrow">Peak Listening Hour</string>
+    <string name="template_3_label_left">After Moonrise</string>
+    <string name="template_3_label_right">Storage</string>
+    <string name="template_3_val_right">100% On-Device</string>
+    <string name="template_3_footer">Midnight Telemetry</string>
+
+    <string name="template_4_badge">Template 04 • Wrapped Tape</string>
+    <string name="template_4_tag">TRACKS</string>
+    <string name="template_4_title">Phases Receipt</string>
+    <string name="template_4_footer">Track Receipt</string>
+
+    <string name="template_5_badge">Template 05 • Sound Aura</string>
+    <string name="template_5_tag">GENRES</string>
+    <string name="template_5_title">Sound Constellation</string>
+    <string name="template_5_footer">Genre Constellation</string>
+
+    <string name="vault_sheet_title">On-Device Listening Vault</string>
+    <string name="vault_sheet_subtitle">All media notification captures, cover artwork, play durations, and Wrapped cards stay strictly on your device.</string>
+    <string name="vault_live_scrobble_title">Live Media Notification Listener</string>
+    <string name="vault_live_enabled">Active • Extracting song, artist, cover art &amp; play time from notifications</string>
+    <string name="vault_live_disabled">Grant Notification Access so Phases can capture songs, cover art, and exact play duration from your music apps</string>
+    <string name="vault_enable_listener">Enable Listener</string>
+    <string name="vault_listener_settings">Listener Settings</string>
+    <string name="vault_import_json">Import Spotify JSON</string>
+    <string name="vault_clear_all">Clear Vault</string>
+    <string name="vault_sheet_theme_label">Moon Theme</string>
+    <string name="vault_theme_white_moon">White Moon</string>
+    <string name="vault_theme_blood_moon">Blood Moon</string>
+    <string name="share_chooser_title">Share Phases Recap Card</string>
+    <string name="share_error_message">Unable to prepare recap card for sharing.</string>
+</resources>

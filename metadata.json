@@ -1,0 +1,6 @@
+{
+  "name": "Phases",
+  "description": "Lunar-themed on-device listening tracker, 2026 Wrapped story, and shareable Liquid Glass recap cards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
