@@ -109,6 +109,17 @@
     <string name="vault_listener_settings">Listener Settings</string>
     <string name="vault_import_json">Import Spotify JSON</string>
     <string name="vault_clear_all">Clear Vault</string>
+    <string name="vault_tracked_apps_title">Tracked Music Apps</string>
+    <string name="vault_tracked_apps_hint">Browsers (like Chrome), social feeds, video players, and calls are ignored automatically. Toggle any detected app below.</string>
+    <string name="vault_tracked_apps_empty">No media apps detected yet. Play a track on Spotify, YouTube Music, or your player and it will appear here.</string>
+    <string name="vault_app_ignored_tag">Ignored by default</string>
+    <string name="vault_app_music_tag">Music app</string>
+    <string name="vault_artwork_title">Artwork &amp; Track Info</string>
+    <string name="vault_autofetch_label">Auto-fetch artist photos &amp; genres</string>
+    <string name="vault_autofetch_hint">Looks up verified artist portraits, sharp covers, and genres via public music catalogs and saves them locally.</string>
+    <string name="vault_refresh_artwork">Refresh Artwork &amp; Info</string>
+    <string name="vault_refreshing_artwork">Refreshing…</string>
+    <string name="vault_clean_non_music">Clean Non-Music Plays (%1$d)</string>
     <string name="vault_sheet_theme_label">Moon Theme</string>
     <string name="vault_theme_white_moon">White Moon</string>
     <string name="vault_theme_blood_moon">Blood Moon</string>

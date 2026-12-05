@@ -68,8 +68,10 @@ data class ArtistRotationItem(
     val durationMs: Long,
     val minutesLabel: String,
     val orbitMinutesLabel: String,
+    val playsCount: Int = 1,
     val topTrack: String,
     val topTrackPlays: Int,
+    val topTrackCoverUrl: String? = null,
     val sharePercent: Int,
     val imageUrl: String?,
 )
@@ -140,10 +142,11 @@ data class WindowSnapshot(
     val recentPlays: List<RecentPlayItem>,
     val genreBreakdown: List<GenreShare>,
     val topGenreSummary: String,
+    val nonMusicPlaysCount: Int = 0,
 )
 
 object PhasesRepositoryData {
-    fun emptySnapshot(window: ListeningWindow): WindowSnapshot = WindowSnapshot(
+    fun emptySnapshot(window: ListeningWindow, nonMusicPlaysCount: Int = 0): WindowSnapshot = WindowSnapshot(
         window = window,
         hasData = false,
         lunarPhaseTitle = "New Crescent",
@@ -174,5 +177,6 @@ object PhasesRepositoryData {
         recentPlays = emptyList(),
         genreBreakdown = emptyList(),
         topGenreSummary = "No Genres Yet",
+        nonMusicPlaysCount = nonMusicPlaysCount,
     )
 }

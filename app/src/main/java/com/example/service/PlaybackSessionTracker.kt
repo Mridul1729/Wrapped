@@ -14,9 +14,11 @@ data class TrackedMediaEvent(
     val genreTag: String? = null,
     val coverArtPath: String? = null,
     val artistImagePath: String? = null,
+    val hasExplicitPosition: Boolean = playbackPositionMs >= 0L,
 )
 
 data class SessionCommitRequest(
+    val sessionId: Long,
     val existingRowId: Long?,
     val trackTitle: String,
     val artistName: String,
@@ -37,6 +39,7 @@ class PlaybackSessionTracker(
     private val persistStepMs: Long = 10_000L,
 ) {
     data class ActiveSession(
+        val sessionId: Long,
         val key: String,
         var trackTitle: String,
         var artistName: String,
@@ -51,16 +54,24 @@ class PlaybackSessionTracker(
         var accumulatedPlayMs: Long = 0L,
         var activePlayStartedAtMs: Long? = null,
         var lastPlaybackPositionMs: Long = 0L,
+        var maxObservedPositionMs: Long = 0L,
+        var hasReportedNonZeroPosition: Boolean = false,
         var persistedRowId: Long? = null,
         var lastPersistedDurationMs: Long = 0L,
     )
 
+    private var nextSessionId: Long = 1L
     private var current: ActiveSession? = null
 
     fun currentListenedMs(nowMs: Long): Long {
         val s = current ?: return 0L
-        val running = s.activePlayStartedAtMs?.let { (nowMs - it).coerceAtLeast(0L) } ?: 0L
-        return s.accumulatedPlayMs + running
+        val running = s.activePlayStartedAtMs?.let { (nowMs - it).coerceIn(0L, 120_000L) } ?: 0L
+        val raw = s.accumulatedPlayMs + running
+        return if (s.trackLengthMs >= MIN_ROLLOVER_TRACK_MS) {
+            raw.coerceAtMost(s.trackLengthMs)
+        } else {
+            raw
+        }
     }
 
     fun activeSessionSnapshot(): ActiveSession? = current
@@ -75,7 +86,8 @@ class PlaybackSessionTracker(
 
         if (existing == null || existing.key != nextKey) {
             if (existing != null) {
-                finalizeSession(existing, nowMs)?.let { requests.add(it) }
+                rollOverCompletedLoops(existing, nowMs, requests)
+                finalizeSession(current ?: existing, nowMs)?.let { requests.add(it) }
             }
             current = createSession(nextKey, event, nowMs)
             return requests
@@ -84,19 +96,199 @@ class PlaybackSessionTracker(
         // Same track: accrue time if currently playing
         accrueRunningTime(existing, nowMs)
 
-        // Detect full replay of same track (seeked back near start after playing >= 35s)
-        val isReplaySeekBack = event.isPlaying &&
-            event.playbackPositionMs in 0L..8_000L &&
-            existing.lastPlaybackPositionMs >= 35_000L &&
-            existing.accumulatedPlayMs >= 30_000L
+        // Update metadata / artwork before any rollover so finalized plays keep best metadata
+        mergeMetadata(existing, event)
 
-        if (isReplaySeekBack) {
+        val pos = event.playbackPositionMs.coerceAtLeast(0L)
+        val trackLen = existing.trackLengthMs
+
+        // 1. Explicit replay detection: position jumped back near the start
+        val positionDroppedFromProgress = event.isPlaying &&
+            event.hasExplicitPosition &&
+            pos <= REPLAY_START_WINDOW_MS &&
+            existing.hasReportedNonZeroPosition &&
+            existing.maxObservedPositionMs >= MIN_PROGRESS_FOR_REPLAY_MS &&
+            (existing.maxObservedPositionMs - pos) >= MIN_DROP_FOR_REPLAY_MS &&
+            existing.accumulatedPlayMs >= minScrobbleMs
+
+        // 2. Boundary loop detection when player only sends position=0 at track start/loop
+        val boundaryLoopNearEnd = event.isPlaying &&
+            event.hasExplicitPosition &&
+            pos <= REPLAY_START_WINDOW_MS &&
+            trackLen >= MIN_ROLLOVER_TRACK_MS &&
+            existing.accumulatedPlayMs >= (trackLen * BOUNDARY_LOOP_RATIO).toLong()
+
+        if (positionDroppedFromProgress || boundaryLoopNearEnd) {
+            // Clamp slight overshoot on loop to real track length
+            if (trackLen >= MIN_ROLLOVER_TRACK_MS && existing.accumulatedPlayMs > trackLen) {
+                existing.accumulatedPlayMs = trackLen
+            }
             finalizeSession(existing, nowMs)?.let { requests.add(it) }
-            current = createSession(nextKey, event, nowMs)
+            val fresh = createSession(nextKey, event, nowMs).apply {
+                if (coverArtPath.isNullOrBlank()) coverArtPath = existing.coverArtPath
+                if (artistImagePath.isNullOrBlank()) artistImagePath = existing.artistImagePath
+                if (genreTag.isNullOrBlank()) genreTag = existing.genreTag
+                if (albumName == "Single" && existing.albumName != "Single") albumName = existing.albumName
+                if (trackLengthMs <= 0L && existing.trackLengthMs > 0L) trackLengthMs = existing.trackLengthMs
+            }
+            current = fresh
             return requests
         }
 
-        // Update metadata / artwork if arrived asynchronously
+        // 3. Silent repeat-one rollover if accumulated time passed full track length
+        rollOverCompletedLoops(existing, nowMs, requests)
+        val active = current ?: existing
+
+        if (event.hasExplicitPosition) {
+            recordObservedPosition(active, pos)
+        }
+
+        active.activePlayStartedAtMs = if (event.isPlaying) nowMs else null
+
+        if (shouldPersist(active, forceOnPause = !event.isPlaying)) {
+            requests.add(buildCommitRequest(active))
+        }
+
+        return requests
+    }
+
+    fun onHeartbeat(
+        nowMs: Long,
+        livePositionMs: Long? = null,
+    ): List<SessionCommitRequest> {
+        val s = current ?: return emptyList()
+        if (s.activePlayStartedAtMs == null) return emptyList()
+        val requests = mutableListOf<SessionCommitRequest>()
+
+        accrueRunningTime(s, nowMs)
+        s.activePlayStartedAtMs = nowMs
+
+        // Detect replay caught directly by polling extrapolated PlaybackState position
+        if (livePositionMs != null && livePositionMs >= 0L) {
+            val wrappedBack = livePositionMs <= REPLAY_START_WINDOW_MS &&
+                s.hasReportedNonZeroPosition &&
+                s.maxObservedPositionMs >= MIN_PROGRESS_FOR_REPLAY_MS &&
+                (s.maxObservedPositionMs - livePositionMs) >= MIN_DROP_FOR_REPLAY_MS &&
+                s.accumulatedPlayMs >= minScrobbleMs
+
+            val boundaryWrapped = livePositionMs <= REPLAY_START_WINDOW_MS &&
+                s.trackLengthMs >= MIN_ROLLOVER_TRACK_MS &&
+                s.accumulatedPlayMs >= (s.trackLengthMs * BOUNDARY_LOOP_RATIO).toLong()
+
+            if (wrappedBack || boundaryWrapped) {
+                val trackLen = s.trackLengthMs
+                if (trackLen >= MIN_ROLLOVER_TRACK_MS && s.accumulatedPlayMs > trackLen) {
+                    s.accumulatedPlayMs = trackLen
+                }
+                finalizeSession(s, nowMs)?.let { requests.add(it) }
+                val restarted = cloneForNextLoop(s, startedAtMs = nowMs, carryOverMs = livePositionMs.coerceAtMost(REPLAY_START_WINDOW_MS))
+                recordObservedPosition(restarted, livePositionMs)
+                current = restarted
+                return requests
+            }
+            recordObservedPosition(s, livePositionMs)
+        }
+
+        // Silent rollover when a track loops continuously past its full duration
+        rollOverCompletedLoops(s, nowMs, requests)
+        val active = current ?: return requests
+
+        if (shouldPersist(active, forceOnPause = false)) {
+            requests.add(buildCommitRequest(active))
+        }
+        return requests
+    }
+
+    fun onSessionCleared(nowMs: Long): List<SessionCommitRequest> {
+        val s = current ?: return emptyList()
+        val requests = mutableListOf<SessionCommitRequest>()
+        accrueRunningTime(s, nowMs)
+        rollOverCompletedLoops(s, nowMs, requests)
+        val tail = current
+        current = null
+        if (tail != null) {
+            finalizeSession(tail, nowMs)?.let { requests.add(it) }
+        }
+        return requests
+    }
+
+    fun attachPersistedRowId(sessionId: Long, rowId: Long, savedDurationMs: Long) {
+        val s = current ?: return
+        if (s.sessionId == sessionId) {
+            s.persistedRowId = rowId
+            s.lastPersistedDurationMs = maxOf(s.lastPersistedDurationMs, savedDurationMs)
+        }
+    }
+
+    fun updateActiveArtwork(
+        artistName: String,
+        trackTitle: String,
+        coverArtPath: String?,
+        artistImagePath: String?,
+    ) {
+        val s = current ?: return
+        if (s.artistName.equals(artistName, ignoreCase = true)) {
+            if (!artistImagePath.isNullOrBlank()) {
+                s.artistImagePath = artistImagePath
+            }
+            if (s.trackTitle.equals(trackTitle, ignoreCase = true) && !coverArtPath.isNullOrBlank()) {
+                s.coverArtPath = coverArtPath
+            }
+        }
+    }
+
+    private fun rollOverCompletedLoops(
+        session: ActiveSession,
+        nowMs: Long,
+        requests: MutableList<SessionCommitRequest>,
+    ) {
+        var active = session
+        val trackLen = active.trackLengthMs
+        if (trackLen < MIN_ROLLOVER_TRACK_MS) return
+
+        while (active.accumulatedPlayMs >= trackLen + LOOP_OVERSHOOT_GRACE_MS) {
+            val overflow = active.accumulatedPlayMs - trackLen
+            active.accumulatedPlayMs = trackLen
+            active.activePlayStartedAtMs = null
+            finalizeSession(active, nowMs)?.let { requests.add(it) }
+
+            val nextStart = (nowMs - overflow).coerceAtLeast(active.startedAtMs + trackLen)
+            val next = cloneForNextLoop(active, startedAtMs = nextStart, carryOverMs = overflow)
+            next.activePlayStartedAtMs = nowMs
+            current = next
+            active = next
+        }
+    }
+
+    private fun cloneForNextLoop(
+        previous: ActiveSession,
+        startedAtMs: Long,
+        carryOverMs: Long,
+    ): ActiveSession {
+        return ActiveSession(
+            sessionId = nextSessionId++,
+            key = previous.key,
+            trackTitle = previous.trackTitle,
+            artistName = previous.artistName,
+            albumName = previous.albumName,
+            trackLengthMs = previous.trackLengthMs,
+            sourceApp = previous.sourceApp,
+            sourcePackage = previous.sourcePackage,
+            genreTag = previous.genreTag,
+            coverArtPath = previous.coverArtPath,
+            artistImagePath = previous.artistImagePath,
+            startedAtMs = startedAtMs,
+            accumulatedPlayMs = carryOverMs.coerceAtLeast(0L),
+            activePlayStartedAtMs = startedAtMs + carryOverMs.coerceAtLeast(0L),
+            lastPlaybackPositionMs = carryOverMs.coerceAtLeast(0L),
+            maxObservedPositionMs = carryOverMs.coerceAtLeast(0L),
+            hasReportedNonZeroPosition = carryOverMs > 0L,
+            persistedRowId = null,
+            lastPersistedDurationMs = 0L,
+        )
+    }
+
+    private fun mergeMetadata(existing: ActiveSession, event: TrackedMediaEvent) {
         if (event.albumName.isNotBlank() && existing.albumName == "Single") {
             existing.albumName = event.albumName
         }
@@ -112,49 +304,31 @@ class PlaybackSessionTracker(
         if (!event.artistImagePath.isNullOrBlank()) {
             existing.artistImagePath = event.artistImagePath
         }
-        if (event.playbackPositionMs >= 0L) {
-            existing.lastPlaybackPositionMs = event.playbackPositionMs
-        }
-
-        existing.activePlayStartedAtMs = if (event.isPlaying) nowMs else null
-
-        // Persist if paused after threshold or if enough new time accumulated
-        if (shouldPersist(existing, forceOnPause = !event.isPlaying)) {
-            requests.add(buildCommitRequest(existing))
-        }
-
-        return requests
     }
 
-    fun onHeartbeat(nowMs: Long): SessionCommitRequest? {
-        val s = current ?: return null
-        if (s.activePlayStartedAtMs == null) return null
-        accrueRunningTime(s, nowMs)
-        s.activePlayStartedAtMs = nowMs
-        return if (shouldPersist(s, forceOnPause = false)) {
-            buildCommitRequest(s)
+    private fun recordObservedPosition(session: ActiveSession, posMs: Long) {
+        val clamped = if (session.trackLengthMs > 0L) {
+            posMs.coerceIn(0L, session.trackLengthMs)
         } else {
-            null
+            posMs.coerceAtLeast(0L)
         }
-    }
-
-    fun onSessionCleared(nowMs: Long): SessionCommitRequest? {
-        val s = current ?: return null
-        current = null
-        return finalizeSession(s, nowMs)
-    }
-
-    fun attachPersistedRowId(key: String, rowId: Long, savedDurationMs: Long) {
-        val s = current ?: return
-        if (s.key == key) {
-            s.persistedRowId = rowId
-            s.lastPersistedDurationMs = maxOf(s.lastPersistedDurationMs, savedDurationMs)
+        session.lastPlaybackPositionMs = clamped
+        if (clamped > 0L) {
+            session.hasReportedNonZeroPosition = true
+            if (clamped > session.maxObservedPositionMs) {
+                session.maxObservedPositionMs = clamped
+            }
         }
     }
 
     private fun finalizeSession(session: ActiveSession, nowMs: Long): SessionCommitRequest? {
         accrueRunningTime(session, nowMs)
         session.activePlayStartedAtMs = null
+        if (session.trackLengthMs >= MIN_ROLLOVER_TRACK_MS &&
+            session.accumulatedPlayMs > session.trackLengthMs
+        ) {
+            session.accumulatedPlayMs = session.trackLengthMs
+        }
         if (session.accumulatedPlayMs < minScrobbleMs) {
             return null
         }
@@ -182,13 +356,19 @@ class PlaybackSessionTracker(
 
     private fun buildCommitRequest(session: ActiveSession): SessionCommitRequest {
         val isNew = session.persistedRowId == null
-        session.lastPersistedDurationMs = session.accumulatedPlayMs
+        val commitDuration = if (session.trackLengthMs >= MIN_ROLLOVER_TRACK_MS) {
+            session.accumulatedPlayMs.coerceAtMost(session.trackLengthMs)
+        } else {
+            session.accumulatedPlayMs
+        }
+        session.lastPersistedDurationMs = commitDuration
         return SessionCommitRequest(
+            sessionId = session.sessionId,
             existingRowId = session.persistedRowId,
             trackTitle = session.trackTitle,
             artistName = session.artistName,
             albumName = session.albumName,
-            listenedDurationMs = session.accumulatedPlayMs,
+            listenedDurationMs = commitDuration,
             trackLengthMs = session.trackLengthMs,
             startedAtMs = session.startedAtMs,
             sourceApp = session.sourceApp,
@@ -205,7 +385,9 @@ class PlaybackSessionTracker(
         event: TrackedMediaEvent,
         nowMs: Long,
     ): ActiveSession {
+        val initialPos = event.playbackPositionMs.coerceAtLeast(0L)
         return ActiveSession(
+            sessionId = nextSessionId++,
             key = key,
             trackTitle = event.trackTitle,
             artistName = event.artistName,
@@ -219,11 +401,20 @@ class PlaybackSessionTracker(
             startedAtMs = nowMs,
             accumulatedPlayMs = 0L,
             activePlayStartedAtMs = if (event.isPlaying) nowMs else null,
-            lastPlaybackPositionMs = event.playbackPositionMs.coerceAtLeast(0L),
+            lastPlaybackPositionMs = initialPos,
+            maxObservedPositionMs = initialPos,
+            hasReportedNonZeroPosition = event.hasExplicitPosition && initialPos > 0L,
         )
     }
 
     companion object {
+        private const val REPLAY_START_WINDOW_MS = 12_000L
+        private const val MIN_PROGRESS_FOR_REPLAY_MS = 25_000L
+        private const val MIN_DROP_FOR_REPLAY_MS = 20_000L
+        private const val MIN_ROLLOVER_TRACK_MS = 30_000L
+        private const val LOOP_OVERSHOOT_GRACE_MS = 3_000L
+        private const val BOUNDARY_LOOP_RATIO = 0.80
+
         fun buildKey(artistName: String, trackTitle: String, sourcePackage: String): String {
             return "${artistName.trim().lowercase(Locale.US)}|${trackTitle.trim().lowercase(Locale.US)}|${sourcePackage.trim().lowercase(Locale.US)}"
         }

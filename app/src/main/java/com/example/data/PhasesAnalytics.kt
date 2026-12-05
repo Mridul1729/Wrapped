@@ -1,6 +1,7 @@
 package com.example.data
 
 import com.example.data.local.ListeningEventEntity
+import com.example.service.MusicAppFilter
 import java.text.NumberFormat
 import java.util.Calendar
 import java.util.Locale
@@ -15,9 +16,12 @@ object PhasesAnalytics {
         window: ListeningWindow,
         nowMs: Long = System.currentTimeMillis(),
     ): WindowSnapshot {
+        val nonMusicCount = events.count {
+            MusicAppFilter.isBrowserOrNonMusicRecord(it.sourcePackage, it.sourceApp)
+        }
         val filtered = filterByWindow(events, window, nowMs)
         if (filtered.isEmpty()) {
-            return PhasesRepositoryData.emptySnapshot(window)
+            return PhasesRepositoryData.emptySnapshot(window, nonMusicPlaysCount = nonMusicCount)
         }
 
         val totalMs = filtered.sumOf { it.durationMs.coerceAtLeast(1_000L) }
@@ -55,25 +59,36 @@ object PhasesAnalytics {
 
         val nocturnalPeakLabel = formatHourAmPm(peakHour)
 
-        // Artist aggregation (prefers dedicated artist photo, then cover art)
+        // Artist aggregation (prefers verified artist portrait, then fallback artist photo, then cover art)
         val byArtist = filtered.groupBy { it.artistName }
         val topArtists = byArtist.entries
             .map { (artist, list) ->
                 val ms = list.sumOf { it.durationMs.coerceAtLeast(1_000L) }
                 val mins = (ms / 60_000L).toInt()
+                val artistPlays = list.sumOf { it.playCount.coerceAtLeast(1) }
                 val primaryTrackGroup = list.groupBy { it.trackTitle }
                     .maxByOrNull { (_, tList) -> tList.sumOf { it.durationMs } }
                 val topTrackName = primaryTrackGroup?.key ?: list.first().trackTitle
                 val topTrackPlays = primaryTrackGroup?.value?.sumOf { it.playCount.coerceAtLeast(1) } ?: 1
-                val artUrl = list.firstNotNullOfOrNull { it.artistImageUrl }
+                val topTrackCover = primaryTrackGroup?.value?.firstNotNullOfOrNull { it.artworkUrl }
                     ?: list.firstNotNullOfOrNull { it.artworkUrl }
+                val artUrl = list.firstNotNullOfOrNull { ev ->
+                    ev.artistImageUrl?.takeIf { it.contains("/portrait_") }
+                }
+                    ?: list.firstNotNullOfOrNull { it.artistImageUrl }
+                    ?: topTrackCover
+                val bestGenre = list.firstOrNull {
+                    it.genreTag.isNotBlank() && !it.genreTag.equals("Late-Night Mix", ignoreCase = true)
+                }?.genreTag ?: list.first().genreTag
                 ArtistAggregate(
                     name = artist,
-                    genre = list.first().genreTag,
+                    genre = bestGenre,
                     durationMs = ms,
                     minutes = mins,
+                    playsCount = artistPlays,
                     topTrack = topTrackName,
                     topTrackPlays = topTrackPlays,
+                    topTrackCoverUrl = topTrackCover,
                     imageUrl = artUrl,
                 )
             }
@@ -92,8 +107,10 @@ object PhasesAnalytics {
                     durationMs = agg.durationMs,
                     minutesLabel = shortLabel,
                     orbitMinutesLabel = if (agg.minutes >= 1) "${numberFormatter.format(agg.minutes)}m" else shortLabel,
+                    playsCount = agg.playsCount,
                     topTrack = agg.topTrack,
                     topTrackPlays = agg.topTrackPlays,
+                    topTrackCoverUrl = agg.topTrackCoverUrl,
                     sharePercent = sharePct,
                     imageUrl = agg.imageUrl,
                 )
@@ -109,10 +126,13 @@ object PhasesAnalytics {
                 val artUrl = list.firstNotNullOfOrNull { it.artworkUrl }
                     ?: list.firstNotNullOfOrNull { it.artistImageUrl }
                 val firstItem = list.first()
+                val bestAlbum = list.firstOrNull {
+                    it.albumName.isNotBlank() && !it.albumName.equals("Single", ignoreCase = true)
+                }?.albumName ?: firstItem.albumName
                 TrackAggregate(
                     title = key.first,
                     artistName = key.second,
-                    albumName = firstItem.albumName,
+                    albumName = bestAlbum,
                     sourceApp = firstItem.sourceApp,
                     durationMs = ms,
                     minutes = mins,
@@ -202,7 +222,10 @@ object PhasesAnalytics {
         val illumination = (36 + (moonrisePct * 0.56f)).roundToInt().coerceIn(18, 99)
         val minutesLoggedDisplay = when {
             totalMinutes >= 10 -> numberFormatter.format(totalMinutes)
-            totalMinutes >= 1 -> "${totalMinutes}m ${totalSeconds % 60}s"
+            totalMinutes >= 1 -> {
+                val remSecs = totalSeconds % 60L
+                if (remSecs == 0L) "${totalMinutes}m" else "${totalMinutes}m ${remSecs}s"
+            }
             else -> "${totalSeconds}s"
         }
         val hoursDisplay = if (totalMinutes >= 60) {
@@ -248,6 +271,7 @@ object PhasesAnalytics {
             recentPlays = recentPlays,
             genreBreakdown = genreBreakdown,
             topGenreSummary = topGenreSummary,
+            nonMusicPlaysCount = nonMusicCount,
         )
     }
 
@@ -319,9 +343,9 @@ object PhasesAnalytics {
             mins >= 60 -> {
                 val hrs = mins / 60L
                 val remMin = mins % 60L
-                "${hrs}h ${remMin}m"
+                if (remMin == 0L) "${hrs}h" else "${hrs}h ${remMin}m"
             }
-            mins >= 1 -> "${mins}m ${secs}s"
+            mins >= 1 -> if (secs == 0L) "${mins}m" else "${mins}m ${secs}s"
             else -> "${secs}s"
         }
     }
@@ -341,8 +365,10 @@ object PhasesAnalytics {
         val genre: String,
         val durationMs: Long,
         val minutes: Int,
+        val playsCount: Int,
         val topTrack: String,
         val topTrackPlays: Int,
+        val topTrackCoverUrl: String?,
         val imageUrl: String?,
     )
 

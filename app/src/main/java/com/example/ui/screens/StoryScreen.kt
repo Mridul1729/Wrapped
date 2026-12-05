@@ -503,9 +503,23 @@ private fun StorySlideTopTrack(snapshot: WindowSnapshot) {
                     color = colorScheme.primary,
                     textAlign = TextAlign.Center,
                 )
-                if (topTrack != null) {
+                if (topTrack != null &&
+                    topTrack.albumName.isNotBlank() &&
+                    !topTrack.albumName.equals("Single", ignoreCase = true)
+                ) {
                     Text(
-                        text = "${topTrack.minutesLabel} • ${topTrack.playsCount}x on ${topTrack.sourceApp}",
+                        text = topTrack.albumName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (topTrack != null) {
+                    val playWord = if (topTrack.playsCount == 1) "play" else "plays"
+                    Text(
+                        text = "${topTrack.minutesLabel} • ${topTrack.playsCount} $playWord on ${topTrack.sourceApp}",
                         style = MonoSmallTextStyle,
                         color = colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,

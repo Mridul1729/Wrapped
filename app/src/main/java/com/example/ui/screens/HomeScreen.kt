@@ -530,7 +530,10 @@ private fun HeroListeningPhaseCard(
     } else {
         stringResource(R.string.hero_listening_now)
     }
-    val stripArtUrl = liveNowPlaying?.coverArtPath ?: liveNowPlaying?.artistImagePath ?: activeArtist?.imageUrl
+    val stripArtUrl = liveNowPlaying?.coverArtPath
+        ?: liveNowPlaying?.artistImagePath
+        ?: activeArtist?.topTrackCoverUrl
+        ?: activeArtist?.imageUrl
 
     PhasesGlassCard(
         shape = RoundedCornerShape(32.dp),
@@ -1013,8 +1016,9 @@ private fun TopRotationRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val playsText = "${item.playsCount} ${if (item.playsCount == 1) "play" else "plays"}"
                 Text(
-                    text = "${item.genre} • ${item.sharePercent}%",
+                    text = "$playsText • ${item.genre.substringBefore(" •")}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -1083,8 +1087,9 @@ private fun TopTrackRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val trackPlaysText = "${item.playsCount} ${if (item.playsCount == 1) "play" else "plays"}"
                 Text(
-                    text = "${item.artistName} • ${item.playsCount}x",
+                    text = "${item.artistName} • $trackPlaysText",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colorScheme.onSurfaceVariant,
                     maxLines = 1,

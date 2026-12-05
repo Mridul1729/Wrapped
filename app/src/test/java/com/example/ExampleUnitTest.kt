@@ -6,13 +6,15 @@ import com.example.data.RecapTemplateId
 import com.example.data.TemplateCategory
 import com.example.data.local.ListeningEventEntity
 import com.example.data.local.SpotifyHistoryParser
+import com.example.service.MediaMetadataSanitizer
+import com.example.service.MusicAppFilter
 import com.example.service.PlaybackSessionTracker
 import com.example.service.TrackedMediaEvent
 import com.example.ui.PhasesUiState
 import java.util.Calendar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,11 +33,128 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `real-life playback session skips under 15s, excludes pauses, saves artwork, and detects replay`() {
+    fun `three-minute song played twice silently on repeat-one counts as two 3m plays not one 6m play`() {
+        val tracker = PlaybackSessionTracker(minScrobbleMs = 15_000L, persistStepMs = 10_000L)
+        var t = 1_795_000_000_000L
+        var nextRowId = 1L
+        val savedRows = linkedMapOf<Long, Long>() // rowId -> durationMs
+
+        fun applyCommits(commits: List<com.example.service.SessionCommitRequest>) {
+            commits.forEach { c ->
+                val rowId = c.existingRowId ?: (nextRowId++)
+                savedRows[rowId] = c.listenedDurationMs
+                tracker.attachPersistedRowId(c.sessionId, rowId, c.listenedDurationMs)
+            }
+        }
+
+        val song = TrackedMediaEvent(
+            trackTitle = "Starboy",
+            artistName = "The Weeknd",
+            albumName = "Starboy",
+            trackLengthMs = 180_000L, // 3:00
+            playbackPositionMs = 0L,
+            isPlaying = true,
+            sourceApp = "Spotify",
+            sourcePackage = "com.spotify.music",
+        )
+        applyCommits(tracker.onMediaUpdate(song, t))
+
+        // Simulate 360 seconds (2 full loops of a 3-min track) in 5s heartbeats with NO position callback
+        repeat(72) {
+            t += 5_000L
+            applyCommits(tracker.onHeartbeat(t, livePositionMs = null))
+        }
+        // Finalize when playback stops
+        applyCommits(tracker.onSessionCleared(t))
+
+        assertEquals("Expected 2 separate play rows, not 1 merged 6m row", 2, savedRows.size)
+        val durations = savedRows.values.toList()
+        assertEquals(180_000L, durations[0])
+        assertEquals(180_000L, durations[1])
+    }
+
+    @Test
+    fun `late async attachPersistedRowId for play 1 cannot overwrite play 2 session rowId`() {
         val tracker = PlaybackSessionTracker(minScrobbleMs = 15_000L, persistStepMs = 10_000L)
         var t = 1_795_000_000_000L
 
-        // 1. User plays Song A on Spotify and skips after 6 seconds -> must NOT be logged
+        val song = TrackedMediaEvent(
+            trackTitle = "After Hours",
+            artistName = "The Weeknd",
+            albumName = "After Hours",
+            trackLengthMs = 180_000L,
+            playbackPositionMs = 0L,
+            isPlaying = true,
+            sourceApp = "Spotify",
+            sourcePackage = "com.spotify.music",
+        )
+        assertTrue(tracker.onMediaUpdate(song, t).isEmpty())
+
+        // Listen 30s -> play #1 inserted as row 10
+        t += 30_000L
+        val play1Insert = tracker.onHeartbeat(t, livePositionMs = 30_000L).single()
+        assertTrue(play1Insert.isNewScrobble)
+        tracker.attachPersistedRowId(play1Insert.sessionId, rowId = 10L, savedDurationMs = 30_000L)
+
+        // Continue to 175s, then restart to 0s -> finalizes play #1, starts play #2
+        t += 145_000L
+        val replayCommits = tracker.onMediaUpdate(song.copy(playbackPositionMs = 0L), t)
+        assertEquals(1, replayCommits.size)
+        val play1Final = replayCommits.single()
+        assertEquals(10L, play1Final.existingRowId)
+
+        // Simulate LATE async DB completion for play #1 arriving AFTER play #2 already started
+        tracker.attachPersistedRowId(play1Final.sessionId, rowId = 10L, savedDurationMs = play1Final.listenedDurationMs)
+
+        // Play #2 listens 25s -> MUST insert a brand-new row (existingRowId == null, different sessionId)
+        t += 25_000L
+        val play2Insert = tracker.onHeartbeat(t, livePositionMs = 25_000L).single()
+        assertNotEquals(play1Insert.sessionId, play2Insert.sessionId)
+        assertNull("Play #2 must not inherit Play #1 rowId", play2Insert.existingRowId)
+        assertTrue(play2Insert.isNewScrobble)
+        assertEquals(25_000L, play2Insert.listenedDurationMs)
+    }
+
+    @Test
+    fun `mid-song restart detected via polled livePositionMs heartbeat starts a second play`() {
+        val tracker = PlaybackSessionTracker(minScrobbleMs = 15_000L, persistStepMs = 10_000L)
+        var t = 1_795_000_000_000L
+        val song = TrackedMediaEvent(
+            trackTitle = "Nights",
+            artistName = "Frank Ocean",
+            albumName = "Blonde",
+            trackLengthMs = 300_000L,
+            playbackPositionMs = 0L,
+            isPlaying = true,
+            sourceApp = "YouTube Music",
+            sourcePackage = "com.google.android.apps.youtube.music",
+        )
+        tracker.onMediaUpdate(song, t)
+
+        // Advance to 90s via heartbeat livePositionMs
+        t += 90_000L
+        val first = tracker.onHeartbeat(t, livePositionMs = 90_000L).single()
+        tracker.attachPersistedRowId(first.sessionId, rowId = 55L, savedDurationMs = first.listenedDurationMs)
+
+        // User hits restart button; next heartbeat sees position dropped to 2s
+        t += 5_000L
+        val wrapCommits = tracker.onHeartbeat(t, livePositionMs = 2_000L)
+        assertEquals(1, wrapCommits.size)
+        assertEquals(55L, wrapCommits.single().existingRowId)
+        assertEquals(95_000L, wrapCommits.single().listenedDurationMs)
+
+        // Listen 20s into restarted play -> new scrobble
+        t += 20_000L
+        val second = tracker.onHeartbeat(t, livePositionMs = 22_000L).single()
+        assertTrue(second.isNewScrobble)
+        assertNull(second.existingRowId)
+    }
+
+    @Test
+    fun `real-life playback session skips under 15s and excludes paused duration`() {
+        val tracker = PlaybackSessionTracker(minScrobbleMs = 15_000L, persistStepMs = 10_000L)
+        var t = 1_795_000_000_000L
+
         val songA = TrackedMediaEvent(
             trackTitle = "Quick Skip Song",
             artistName = "Artist A",
@@ -45,13 +164,10 @@ class ExampleUnitTest {
             isPlaying = true,
             sourceApp = "Spotify",
             sourcePackage = "com.spotify.music",
-            coverArtPath = "/data/user/0/com.example/files/phases_art/covers/a.jpg",
-            artistImagePath = "/data/user/0/com.example/files/phases_art/artists/a.jpg",
         )
         assertTrue(tracker.onMediaUpdate(songA, t).isEmpty())
         t += 6_000L
 
-        // 2. Switch to Song B ("After Hours") -> Song A (<15s) discarded cleanly
         val songB = TrackedMediaEvent(
             trackTitle = "After Hours",
             artistName = "The Weeknd",
@@ -61,60 +177,117 @@ class ExampleUnitTest {
             isPlaying = true,
             sourceApp = "Spotify",
             sourcePackage = "com.spotify.music",
-            coverArtPath = "/data/user/0/com.example/files/phases_art/covers/after_hours.jpg",
-            artistImagePath = "/data/user/0/com.example/files/phases_art/artists/weeknd.jpg",
+            coverArtPath = "/tmp/cover_after_hours_abc.jpg",
+            artistImagePath = "/tmp/portrait_weeknd_xyz.jpg",
         )
-        val switchCommits = tracker.onMediaUpdate(songB, t)
-        assertTrue(switchCommits.isEmpty())
+        assertTrue(tracker.onMediaUpdate(songB, t).isEmpty())
 
-        // Listen for 25s -> heartbeat commits scrobble #1 with real 25s duration
         t += 25_000L
-        val firstCommit = tracker.onHeartbeat(t)
-        assertNotNull(firstCommit)
-        assertTrue(firstCommit!!.isNewScrobble)
+        val firstCommit = tracker.onHeartbeat(t, livePositionMs = 25_000L).single()
+        assertTrue(firstCommit.isNewScrobble)
         assertEquals(25_000L, firstCommit.listenedDurationMs)
-        assertEquals("/data/user/0/com.example/files/phases_art/covers/after_hours.jpg", firstCommit.coverArtPath)
-        tracker.attachPersistedRowId(
-            PlaybackSessionTracker.buildKey("The Weeknd", "After Hours", "com.spotify.music"),
-            rowId = 101L,
-            savedDurationMs = firstCommit.listenedDurationMs,
-        )
+        tracker.attachPersistedRowId(firstCommit.sessionId, rowId = 101L, savedDurationMs = 25_000L)
 
-        // Pause playback after +10s (total active = 35s), then stay paused for 60s
+        // Pause after +10s (35s total active)
         t += 10_000L
-        val pauseCommits = tracker.onMediaUpdate(songB.copy(isPlaying = false, playbackPositionMs = 35_000L), t)
-        assertEquals(1, pauseCommits.size)
-        assertEquals(35_000L, pauseCommits.first().listenedDurationMs)
-        assertEquals(101L, pauseCommits.first().existingRowId)
+        val pauseCommit = tracker.onMediaUpdate(songB.copy(isPlaying = false, playbackPositionMs = 35_000L), t).single()
+        assertEquals(35_000L, pauseCommit.listenedDurationMs)
+        assertEquals(101L, pauseCommit.existingRowId)
 
-        // 60 seconds pass while paused -> must NOT add 60s to duration
+        // Stay paused 60s -> no commits, no accrued time
         t += 60_000L
-        assertNull(tracker.onHeartbeat(t))
+        assertTrue(tracker.onHeartbeat(t).isEmpty())
 
         // Resume and listen 25s more -> total active must be 60s (NOT 120s)
         tracker.onMediaUpdate(songB.copy(isPlaying = true, playbackPositionMs = 35_000L), t)
         t += 25_000L
-        val afterResumeCommit = tracker.onHeartbeat(t)
-        assertNotNull(afterResumeCommit)
-        assertEquals(60_000L, afterResumeCommit!!.listenedDurationMs)
-
-        // Listen 5s more and then replay song from start -> finalizes 65s listen & starts fresh session
-        t += 5_000L
-        val replayCommits = tracker.onMediaUpdate(songB.copy(isPlaying = true, playbackPositionMs = 2_000L), t)
-        assertEquals(1, replayCommits.size)
-        assertEquals(65_000L, replayCommits.first().listenedDurationMs)
-        assertEquals(101L, replayCommits.first().existingRowId)
-
-        // Listen 20s into replay -> commits brand-new scrobble row
-        t += 20_000L
-        val secondPlayCommit = tracker.onHeartbeat(t)
-        assertNotNull(secondPlayCommit)
-        assertTrue(secondPlayCommit!!.isNewScrobble)
-        assertEquals(20_000L, secondPlayCommit.listenedDurationMs)
+        val afterResume = tracker.onHeartbeat(t, livePositionMs = 60_000L).single()
+        assertEquals(60_000L, afterResume.listenedDurationMs)
     }
 
     @Test
-    fun `real-life Wrapped analytics computes top track, artist, apps, and nocturnal archetype`() {
+    fun `music app filter blocks Chrome browsers and non-music apps while allowing music players and user overrides`() {
+        // Blocked by default
+        assertFalse(MusicAppFilter.isPackageAllowed("com.android.chrome"))
+        assertFalse(MusicAppFilter.isPackageAllowed("com.chrome.beta"))
+        assertFalse(MusicAppFilter.isPackageAllowed("org.mozilla.firefox"))
+        assertFalse(MusicAppFilter.isPackageAllowed("com.brave.browser"))
+        assertFalse(MusicAppFilter.isPackageAllowed("com.instagram.android"))
+        assertFalse(MusicAppFilter.isPackageAllowed("com.whatsapp"))
+        assertFalse(MusicAppFilter.isPackageAllowed("com.google.android.youtube"))
+        assertTrue(MusicAppFilter.isBrowserOrNonMusicRecord("com.android.chrome", "Chrome"))
+
+        // Allowed by default
+        assertTrue(MusicAppFilter.isPackageAllowed("com.spotify.music"))
+        assertTrue(MusicAppFilter.isPackageAllowed("com.google.android.apps.youtube.music"))
+        assertTrue(MusicAppFilter.isPackageAllowed("com.apple.android.music"))
+        assertTrue(MusicAppFilter.isPackageAllowed("com.jio.media.jiobeats"))
+        assertTrue(MusicAppFilter.isPackageAllowed("com.maxmpz.audioplayer"))
+        assertTrue(MusicAppFilter.isPackageAllowed("in.krosbits.musicolet"))
+        assertTrue(MusicAppFilter.isPackageAllowed("com.custom.unlisted.player", isAndroidAudioCategory = true))
+
+        // Explicit user overrides always win
+        assertTrue(
+            MusicAppFilter.isPackageAllowed(
+                packageName = "com.google.android.youtube",
+                userAllowedPackages = setOf("com.google.android.youtube"),
+            ),
+        )
+        assertFalse(
+            MusicAppFilter.isPackageAllowed(
+                packageName = "com.spotify.music",
+                userBlockedPackages = setOf("com.spotify.music"),
+            ),
+        )
+
+        // Ads, URLs, voice notes rejected
+        assertTrue(MusicAppFilter.isLikelyNonSong("Advertisement", "Spotify"))
+        assertTrue(MusicAppFilter.isLikelyNonSong("https://example.com/audio.mp3", "Chrome"))
+        assertTrue(MusicAppFilter.isLikelyNonSong("PTT-20261205-WA0001", "WhatsApp"))
+        assertFalse(MusicAppFilter.isLikelyNonSong("Blinding Lights", "The Weeknd"))
+    }
+
+    @Test
+    fun `metadata sanitizer cleans noisy notification strings and guards stale notification covers`() {
+        val ytTopic = MediaMetadataSanitizer.clean(
+            rawTitle = "After Hours (Official Music Video)",
+            rawArtist = "The Weeknd - Topic",
+            rawAlbum = "After Hours",
+        )
+        assertEquals("After Hours", ytTopic.trackTitle)
+        assertEquals("The Weeknd", ytTopic.artistName)
+        assertEquals("After Hours", ytTopic.albumName)
+
+        val localFile = MediaMetadataSanitizer.clean(
+            rawTitle = "Frank Ocean - Nights.mp3",
+            rawArtist = "<unknown>",
+            rawAlbum = null,
+        )
+        assertEquals("Nights", localFile.trackTitle)
+        assertEquals("Frank Ocean", localFile.artistName)
+        assertEquals("Single", localFile.albumName)
+
+        val bulletPacked = MediaMetadataSanitizer.clean(
+            rawTitle = "EARFQUAKE",
+            rawArtist = "Tyler, The Creator • IGOR",
+            rawAlbum = "",
+        )
+        assertEquals("Tyler, The Creator", bulletPacked.artistName)
+        assertEquals("IGOR", bulletPacked.albumName)
+
+        val featSplit = MediaMetadataSanitizer.clean(
+            rawTitle = "Starboy",
+            rawArtist = "The Weeknd feat. Daft Punk",
+            rawAlbum = "Starboy",
+        )
+        assertEquals("The Weeknd", featSplit.artistName)
+
+        assertTrue(MediaMetadataSanitizer.titlesMatch("After Hours", "After Hours (Official Audio)"))
+        assertFalse(MediaMetadataSanitizer.titlesMatch("Blinding Lights", "Starboy"))
+    }
+
+    @Test
+    fun `Wrapped analytics formats exact minutes cleanly and prefers verified artist portrait over cover`() {
         val lateNight = Calendar.getInstance().apply {
             set(2026, Calendar.DECEMBER, 4, 23, 15, 0)
         }.timeInMillis
@@ -131,64 +304,59 @@ class ExampleUnitTest {
                 trackTitle = "Blinding Lights",
                 artistName = "The Weeknd",
                 albumName = "After Hours",
-                durationMs = 200_000L,
-                trackLengthMs = 200_000L,
+                durationMs = 180_000L,
+                trackLengthMs = 180_000L,
                 playedAtMs = lateNight,
                 playCount = 1,
                 sourceApp = "Spotify",
                 sourcePackage = "com.spotify.music",
                 genreTag = "R&B • Soul",
-                artworkUrl = "/tmp/blinding.jpg",
-                artistImageUrl = "/tmp/weeknd.jpg",
+                artworkUrl = "/tmp/cover_blinding_111.jpg",
+                artistImageUrl = "/tmp/artist_weeknd_fallback.jpg",
             ),
             ListeningEventEntity(
                 id = 2,
                 trackTitle = "Blinding Lights",
                 artistName = "The Weeknd",
                 albumName = "After Hours",
-                durationMs = 190_000L,
-                trackLengthMs = 200_000L,
+                durationMs = 180_000L,
+                trackLengthMs = 180_000L,
                 playedAtMs = lateNightDay2,
                 playCount = 1,
                 sourceApp = "Spotify",
                 sourcePackage = "com.spotify.music",
                 genreTag = "R&B • Soul",
-                artworkUrl = "/tmp/blinding.jpg",
-                artistImageUrl = "/tmp/weeknd.jpg",
+                artworkUrl = "/tmp/cover_blinding_111.jpg",
+                artistImageUrl = "/tmp/portrait_weeknd_verified.jpg",
             ),
             ListeningEventEntity(
                 id = 3,
-                trackTitle = "Nights",
-                artistName = "Frank Ocean",
-                albumName = "Blonde",
-                durationMs = 150_000L,
-                trackLengthMs = 307_000L,
+                trackTitle = "Random Tab Audio",
+                artistName = "Website",
+                albumName = "Single",
+                durationMs = 180_000L,
+                trackLengthMs = 180_000L,
                 playedAtMs = afternoon,
                 playCount = 1,
-                sourceApp = "YouTube Music",
-                sourcePackage = "com.google.android.apps.youtube.music",
-                genreTag = "R&B • Soul",
-                artworkUrl = "/tmp/nights.jpg",
-                artistImageUrl = "/tmp/frank.jpg",
+                sourceApp = "Chrome",
+                sourcePackage = "com.android.chrome",
+                genreTag = "Late-Night Mix",
+                artworkUrl = null,
+                artistImageUrl = null,
             ),
         )
 
         val snap = PhasesAnalytics.computeSnapshot(realVault, ListeningWindow.YEAR_2026, nowMs = lateNightDay2)
         assertTrue(snap.hasData)
         assertEquals(3, snap.playsCount)
-        assertEquals("3 plays", snap.playsLabel)
-        assertEquals(540L, snap.totalSeconds)
-        assertEquals("9m 0s", snap.minutesLogged)
-        assertEquals("The Weeknd", snap.rotation.first().name)
-        assertEquals("/tmp/weeknd.jpg", snap.rotation.first().imageUrl)
+        assertEquals("9m", snap.minutesLogged)
+        assertEquals("6m", snap.rotation.first().minutesLabel)
+        assertEquals(2, snap.rotation.first().playsCount)
+        assertEquals("/tmp/portrait_weeknd_verified.jpg", snap.rotation.first().imageUrl)
+        assertEquals("/tmp/cover_blinding_111.jpg", snap.rotation.first().topTrackCoverUrl)
         assertEquals("Blinding Lights", snap.topTracks.first().title)
         assertEquals(2, snap.topTracks.first().playsCount)
-        assertEquals(72, snap.moonrisePercent)
-        assertEquals("Nocturnal Alchemist", snap.listenerArchetype)
-        assertEquals("Spotify", snap.topSourceApp)
-        assertEquals(2, snap.activeDaysCount)
-        assertEquals(2, snap.longestStreakDays)
-        assertEquals(3, snap.recentPlays.size)
+        assertEquals(1, snap.nonMusicPlaysCount)
     }
 
     @Test

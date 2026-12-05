@@ -249,6 +249,14 @@ fun PhasesAppShell(
             playsLabel = uiState.snapshot.playsLabel,
             minutesLogged = uiState.snapshot.minutesLogged,
             importStatusMessage = uiState.importStatusMessage,
+            autoFetchArtwork = uiState.autoFetchArtwork,
+            detectedApps = uiState.detectedApps,
+            nonMusicPlaysCount = uiState.nonMusicPlaysCount,
+            isRefreshingMetadata = uiState.isRefreshingMetadata,
+            onToggleAutoFetchArtwork = viewModel::setAutoFetchArtwork,
+            onTogglePackageTracking = viewModel::setPackageTrackingAllowed,
+            onRefreshArtworkAndInfo = viewModel::refreshVaultMetadata,
+            onCleanNonMusicPlays = viewModel::removeNonMusicPlays,
             onOpenListenerSettings = openListenerSettings,
             onImportSpotifyJson = {
                 jsonPickerLauncher.launch(arrayOf("application/json", "text/plain"))

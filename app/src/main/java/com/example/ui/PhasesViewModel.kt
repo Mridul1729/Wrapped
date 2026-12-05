@@ -1,7 +1,9 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import android.net.Uri
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ArtistRotationItem
@@ -12,14 +14,17 @@ import com.example.data.RecapTemplateId
 import com.example.data.RotationDisplayMode
 import com.example.data.TemplateCategory
 import com.example.data.ThemePreferencesRepository
+import com.example.data.TrackingPreferences
 import com.example.data.WindowSnapshot
 import com.example.data.local.ArtworkCacheManager
 import com.example.data.local.ListeningEventEntity
 import com.example.data.local.ListeningVaultRepository
+import com.example.data.local.MusicMetadataEnricher
 import com.example.data.local.PhasesDatabase
 import com.example.data.local.SpotifyHistoryParser
 import com.example.service.LiveNowPlaying
 import com.example.service.LivePlaybackMonitor
+import com.example.service.MusicAppFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +33,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+data class DetectedAppOption(
+    val packageName: String,
+    val label: String,
+    val isAllowed: Boolean,
+    val isDefaultBlocked: Boolean,
+)
 
 data class PhasesUiState(
     val isDarkTheme: Boolean = true,
@@ -45,6 +57,10 @@ data class PhasesUiState(
     val showVaultSheet: Boolean = false,
     val previewTemplate: RecapTemplateId? = null,
     val importStatusMessage: String? = null,
+    val autoFetchArtwork: Boolean = true,
+    val detectedApps: List<DetectedAppOption> = emptyList(),
+    val nonMusicPlaysCount: Int = 0,
+    val isRefreshingMetadata: Boolean = false,
 ) {
     val activeArtist: ArtistRotationItem?
         get() = snapshot.rotation.getOrNull(activeArtistIndex) ?: snapshot.rotation.firstOrNull()
@@ -60,9 +76,11 @@ data class PhasesUiState(
 class PhasesViewModel(application: Application) : AndroidViewModel(application) {
     private val themeRepository = ThemePreferencesRepository(application.applicationContext)
     private val artworkCacheManager = ArtworkCacheManager(application.applicationContext)
+    private val metadataEnricher = MusicMetadataEnricher(artworkCacheManager)
     private val vaultRepository = ListeningVaultRepository(
-        PhasesDatabase.getInstance(application.applicationContext).listeningDao(),
-        artworkCacheManager,
+        dao = PhasesDatabase.getInstance(application.applicationContext).listeningDao(),
+        artworkCacheManager = artworkCacheManager,
+        metadataEnricher = metadataEnricher,
     )
 
     private val selectedWindowFlow = MutableStateFlow(ListeningWindow.THIS_CYCLE)
@@ -73,20 +91,35 @@ class PhasesViewModel(application: Application) : AndroidViewModel(application) 
         refreshLiveListenerStatus()
 
         viewModelScope.launch {
-            combine(
+            val prefsFlow = combine(
                 themeRepository.isDarkMoonTheme,
+                themeRepository.trackingPreferences,
+            ) { isDark, trackingPrefs -> isDark to trackingPrefs }
+
+            combine(
+                prefsFlow,
                 vaultRepository.allEvents,
                 selectedWindowFlow,
                 LivePlaybackMonitor.nowPlaying,
                 LivePlaybackMonitor.scrobbledCountThisSession,
-            ) { isDark, events, window, liveNow, sessionScrobbles ->
+            ) { (isDark, trackingPrefs), events, window, liveNow, sessionScrobbles ->
                 val windowSnap = PhasesAnalytics.computeSnapshot(events, window)
                 val yearSnap = if (window == ListeningWindow.YEAR_2026) {
                     windowSnap
                 } else {
                     PhasesAnalytics.computeSnapshot(events, ListeningWindow.YEAR_2026)
                 }
-                DataSnapshotBundle(isDark, window, windowSnap, yearSnap, liveNow, sessionScrobbles)
+                val detectedApps = buildDetectedAppOptions(events, trackingPrefs)
+                DataSnapshotBundle(
+                    isDark = isDark,
+                    trackingPrefs = trackingPrefs,
+                    window = window,
+                    snapshot = windowSnap,
+                    year2026Snapshot = yearSnap,
+                    liveNow = liveNow,
+                    sessionScrobbles = sessionScrobbles,
+                    detectedApps = detectedApps,
+                )
             }.collect { bundle ->
                 _uiState.update { state ->
                     val safeArtistIdx = if (bundle.snapshot.rotation.isEmpty()) {
@@ -102,10 +135,67 @@ class PhasesViewModel(application: Application) : AndroidViewModel(application) 
                         activeArtistIndex = safeArtistIdx,
                         liveNowPlaying = bundle.liveNow,
                         sessionScrobblesCount = bundle.sessionScrobbles,
+                        autoFetchArtwork = bundle.trackingPrefs.autoFetchArtwork,
+                        detectedApps = bundle.detectedApps,
+                        nonMusicPlaysCount = bundle.snapshot.nonMusicPlaysCount,
                     )
                 }
             }
         }
+    }
+
+    private fun buildDetectedAppOptions(
+        events: List<ListeningEventEntity>,
+        prefs: TrackingPreferences,
+    ): List<DetectedAppOption> {
+        val packages = linkedSetOf<String>()
+        packages.addAll(prefs.seenMediaPackages)
+        packages.addAll(prefs.userAllowedPackages)
+        packages.addAll(prefs.userBlockedPackages)
+        events.forEach { ev ->
+            if (ev.sourcePackage.isNotBlank() && !ev.sourcePackage.startsWith("import.")) {
+                packages.add(ev.sourcePackage)
+            }
+        }
+        val pm = getApplication<Application>().packageManager
+        return packages
+            .filter { it.isNotBlank() }
+            .map { pkg ->
+                val isAudioCat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    runCatching {
+                        pm.getApplicationInfo(pkg, 0).category == ApplicationInfo.CATEGORY_AUDIO
+                    }.getOrDefault(false)
+                } else {
+                    false
+                }
+                val isAllowed = MusicAppFilter.isPackageAllowed(
+                    packageName = pkg,
+                    isAndroidAudioCategory = isAudioCat,
+                    userAllowedPackages = prefs.userAllowedPackages,
+                    userBlockedPackages = prefs.userBlockedPackages,
+                )
+                val defaultBlocked = MusicAppFilter.isDefaultBlockedPackage(pkg)
+                val friendly = MusicAppFilter.friendlyAppName(pkg)
+                val fallbackSuffix = pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+                val label = if (friendly != fallbackSuffix) {
+                    friendly
+                } else {
+                    runCatching {
+                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                    }.getOrDefault(friendly)
+                }
+                DetectedAppOption(
+                    packageName = pkg,
+                    label = label,
+                    isAllowed = isAllowed,
+                    isDefaultBlocked = defaultBlocked,
+                )
+            }
+            .sortedWith(
+                compareByDescending<DetectedAppOption> { it.isAllowed }
+                    .thenBy { it.isDefaultBlocked }
+                    .thenBy { it.label.lowercase() },
+            )
     }
 
     fun refreshLiveListenerStatus() {
@@ -125,6 +215,54 @@ class PhasesViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(isDarkTheme = isDark) }
         viewModelScope.launch {
             themeRepository.setDarkMoonTheme(isDark)
+        }
+    }
+
+    fun setAutoFetchArtwork(enabled: Boolean) {
+        _uiState.update { it.copy(autoFetchArtwork = enabled) }
+        viewModelScope.launch {
+            themeRepository.setAutoFetchArtwork(enabled)
+        }
+    }
+
+    fun setPackageTrackingAllowed(packageName: String, allowed: Boolean) {
+        viewModelScope.launch {
+            themeRepository.setPackageTrackingAllowed(packageName, allowed)
+        }
+    }
+
+    fun refreshVaultMetadata() {
+        if (_uiState.value.isRefreshingMetadata) return
+        _uiState.update { it.copy(isRefreshingMetadata = true, importStatusMessage = null) }
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                runCatching { vaultRepository.refreshVaultMetadata() }.getOrDefault(0)
+            }
+            val msg = if (updated > 0) {
+                "Updated artwork & info for $updated ${if (updated == 1) "track" else "tracks"}"
+            } else {
+                "Artwork & track info are already up to date"
+            }
+            _uiState.update {
+                it.copy(
+                    isRefreshingMetadata = false,
+                    importStatusMessage = msg,
+                )
+            }
+        }
+    }
+
+    fun removeNonMusicPlays() {
+        viewModelScope.launch {
+            val removed = withContext(Dispatchers.IO) {
+                vaultRepository.removeNonMusicPlays()
+            }
+            val msg = if (removed > 0) {
+                "Removed $removed non-music ${if (removed == 1) "play" else "plays"} from vault"
+            } else {
+                "No non-music plays found in vault"
+            }
+            _uiState.update { it.copy(importStatusMessage = msg) }
         }
     }
 
@@ -216,10 +354,12 @@ class PhasesViewModel(application: Application) : AndroidViewModel(application) 
 
     private data class DataSnapshotBundle(
         val isDark: Boolean,
+        val trackingPrefs: TrackingPreferences,
         val window: ListeningWindow,
         val snapshot: WindowSnapshot,
         val year2026Snapshot: WindowSnapshot,
         val liveNow: LiveNowPlaying?,
         val sessionScrobbles: Int,
+        val detectedApps: List<DetectedAppOption>,
     )
 }

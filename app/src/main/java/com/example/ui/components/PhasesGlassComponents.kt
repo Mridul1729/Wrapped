@@ -39,17 +39,23 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -57,6 +63,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -86,9 +93,11 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.service.LiveNowPlaying
+import com.example.ui.DetectedAppOption
 import com.example.ui.theme.LocalPhasesGlass
 import com.example.ui.theme.MonoSmallTextStyle
 import java.io.File
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -726,23 +735,51 @@ private fun ArtworkFallbackBox(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val initials = extractMonogramInitials(contentDescription)
     Box(
         modifier = modifier.background(
             Brush.radialGradient(
                 colors = listOf(
-                    colorScheme.primary.copy(alpha = 0.55f),
+                    colorScheme.primary.copy(alpha = 0.52f),
                     colorScheme.primaryContainer,
                 ),
             ),
         ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = Icons.Filled.MusicNote,
-            contentDescription = contentDescription,
-            tint = colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(20.dp),
-        )
+        if (initials != null) {
+            Text(
+                text = initials,
+                style = MaterialTheme.typography.titleMedium,
+                color = colorScheme.onPrimaryContainer,
+                maxLines = 1,
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Filled.MusicNote,
+                contentDescription = contentDescription,
+                tint = colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+private fun extractMonogramInitials(label: String): String? {
+    val words = label
+        .trim()
+        .split(Regex("[\\s\\-_]+"))
+        .map { word -> word.filter { it.isLetterOrDigit() } }
+        .filter { it.isNotBlank() }
+    if (words.isEmpty()) return null
+    val joined = words.joinToString(" ").lowercase(Locale.US)
+    if (joined == "top track" || joined == "top artist" || joined == "glowing lunar eclipse orb") {
+        return null
+    }
+    return when {
+        words.size >= 2 -> "${words[0].first()}${words[1].first()}".uppercase(Locale.US)
+        words[0].length >= 2 -> words[0].take(2).uppercase(Locale.US)
+        else -> words[0].take(1).uppercase(Locale.US)
     }
 }
 
@@ -755,6 +792,14 @@ fun OnDeviceVaultSheet(
     playsLabel: String,
     minutesLogged: String,
     importStatusMessage: String?,
+    autoFetchArtwork: Boolean = true,
+    detectedApps: List<DetectedAppOption> = emptyList(),
+    nonMusicPlaysCount: Int = 0,
+    isRefreshingMetadata: Boolean = false,
+    onToggleAutoFetchArtwork: (Boolean) -> Unit = {},
+    onTogglePackageTracking: (String, Boolean) -> Unit = { _, _ -> },
+    onRefreshArtworkAndInfo: () -> Unit = {},
+    onCleanNonMusicPlays: () -> Unit = {},
     onOpenListenerSettings: () -> Unit,
     onImportSpotifyJson: () -> Unit,
     onClearVault: () -> Unit,
@@ -893,6 +938,193 @@ fun OnDeviceVaultSheet(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                }
+            }
+
+            // Tracked Music Apps Filter Card
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = glass.glassSubCard,
+                border = BorderStroke(1.dp, glass.glassBorder),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = null,
+                            tint = colorScheme.secondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.vault_tracked_apps_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colorScheme.onSurface,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.vault_tracked_apps_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                    if (detectedApps.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.vault_tracked_apps_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        )
+                    } else {
+                        detectedApps.forEachIndexed { idx, app ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            if (app.isDefaultBlocked) R.string.vault_app_ignored_tag else R.string.vault_app_music_tag,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (app.isDefaultBlocked && !app.isAllowed) {
+                                            colorScheme.onSurfaceVariant
+                                        } else {
+                                            colorScheme.secondary
+                                        },
+                                    )
+                                }
+                                Switch(
+                                    checked = app.isAllowed,
+                                    onCheckedChange = { checked ->
+                                        onTogglePackageTracking(app.packageName, checked)
+                                    },
+                                    modifier = Modifier.testTag("vault_app_toggle_${app.packageName}"),
+                                )
+                            }
+                            if (idx < detectedApps.lastIndex) {
+                                HorizontalDivider(
+                                    thickness = 0.75.dp,
+                                    color = colorScheme.outlineVariant.copy(alpha = 0.3f),
+                                )
+                            }
+                        }
+                    }
+
+                    if (nonMusicPlaysCount > 0) {
+                        OutlinedButton(
+                            onClick = onCleanNonMusicPlays,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("vault_clean_non_music_button"),
+                            border = BorderStroke(1.dp, colorScheme.error.copy(alpha = 0.55f)),
+                        ) {
+                            Icon(
+                                Icons.Outlined.CleaningServices,
+                                contentDescription = null,
+                                tint = colorScheme.error,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.vault_clean_non_music, nonMusicPlaysCount),
+                                color = colorScheme.error,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Artwork & Track Info Enrichment Card
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = glass.glassSubCard,
+                border = BorderStroke(1.dp, glass.glassBorder),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ImageSearch,
+                            contentDescription = null,
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.vault_artwork_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colorScheme.onSurface,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = stringResource(R.string.vault_autofetch_label),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.vault_autofetch_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = autoFetchArtwork,
+                            onCheckedChange = onToggleAutoFetchArtwork,
+                            modifier = Modifier.testTag("vault_autofetch_switch"),
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onRefreshArtworkAndInfo,
+                        enabled = !isRefreshingMetadata,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("vault_refresh_artwork_button"),
+                    ) {
+                        if (isRefreshingMetadata) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.vault_refreshing_artwork))
+                        } else {
+                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.vault_refresh_artwork))
+                        }
                     }
                 }
             }
