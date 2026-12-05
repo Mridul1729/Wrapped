@@ -157,7 +157,9 @@ fun PhasesAppShell(
                                 onOpenVault = viewModel::openVaultSheet,
                                 onOpenListenerSettings = openListenerSettings,
                                 onImportSpotifyJson = {
-                                    jsonPickerLauncher.launch(arrayOf("application/json", "text/plain"))
+                                    runCatching {
+                                        jsonPickerLauncher.launch(arrayOf("application/json", "text/plain"))
+                                    }
                                 },
                                 onDeletePlay = viewModel::deletePlay,
                                 onToggleTheme = viewModel::toggleMoonTheme,
@@ -211,7 +213,14 @@ fun PhasesAppShell(
                                             isDarkTheme = uiState.isDarkTheme,
                                         ).onSuccess { chooserIntent ->
                                             viewModel.dismissTemplatePreview()
-                                            context.startActivity(chooserIntent)
+                                            runCatching { context.startActivity(chooserIntent) }
+                                                .onFailure {
+                                                    Toast.makeText(
+                                                        context,
+                                                        R.string.share_error_message,
+                                                        Toast.LENGTH_SHORT,
+                                                    ).show()
+                                                }
                                         }.onFailure {
                                             Toast.makeText(
                                                 context,
@@ -259,7 +268,9 @@ fun PhasesAppShell(
             onCleanNonMusicPlays = viewModel::removeNonMusicPlays,
             onOpenListenerSettings = openListenerSettings,
             onImportSpotifyJson = {
-                jsonPickerLauncher.launch(arrayOf("application/json", "text/plain"))
+                runCatching {
+                    jsonPickerLauncher.launch(arrayOf("application/json", "text/plain"))
+                }
             },
             onClearVault = viewModel::clearVault,
             onSelectTheme = { isDark ->

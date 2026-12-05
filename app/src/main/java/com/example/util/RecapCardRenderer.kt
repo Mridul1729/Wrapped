@@ -331,6 +331,7 @@ object RecapCardRenderer {
         cy: Float,
         radius: Float,
     ) {
+        if (source.isRecycled || source.width <= 0 || source.height <= 0) return
         val diameter = radius * 2f
         val scale = maxOf(diameter / source.width, diameter / source.height)
         val matrix = Matrix().apply {

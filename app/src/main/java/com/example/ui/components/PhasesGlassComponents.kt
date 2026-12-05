@@ -132,6 +132,7 @@ fun PhasesAmbientBackground(
     ) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         val driftX = cos(phase) * (w * 0.045f)
         val driftY = sin(phase) * (h * 0.032f)
 
@@ -219,16 +220,18 @@ fun PhasesGlassCard(
     ) {
         Column(
             modifier = Modifier.drawBehind {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            glass.innerSheenTop,
-                            Color.Transparent,
+                if (size.height > 1f) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                glass.innerSheenTop,
+                                Color.Transparent,
+                            ),
+                            startY = 0f,
+                            endY = size.height * 0.28f,
                         ),
-                        startY = 0f,
-                        endY = size.height * 0.28f,
-                    ),
-                )
+                    )
+                }
             },
             content = content,
         )
@@ -313,6 +316,7 @@ fun LunarOrbWithAura(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val radius = size.minDimension / 2f
+            if (radius <= 1f) return@Canvas
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -696,7 +700,12 @@ fun PhasesRemoteImage(
     }
 
     val modelData: Any = if (url.startsWith("/")) {
-        File(url)
+        val localFile = File(url)
+        if (!localFile.exists() || localFile.length() <= 0L) {
+            ArtworkFallbackBox(contentDescription = contentDescription, modifier = modifier)
+            return
+        }
+        localFile
     } else {
         url
     }

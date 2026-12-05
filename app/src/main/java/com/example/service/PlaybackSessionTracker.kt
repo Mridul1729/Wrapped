@@ -246,7 +246,8 @@ class PlaybackSessionTracker(
         val trackLen = active.trackLengthMs
         if (trackLen < MIN_ROLLOVER_TRACK_MS) return
 
-        while (active.accumulatedPlayMs >= trackLen + LOOP_OVERSHOOT_GRACE_MS) {
+        var guard = 0
+        while (active.accumulatedPlayMs >= trackLen + LOOP_OVERSHOOT_GRACE_MS && guard++ < 12) {
             val overflow = active.accumulatedPlayMs - trackLen
             active.accumulatedPlayMs = trackLen
             active.activePlayStartedAtMs = null

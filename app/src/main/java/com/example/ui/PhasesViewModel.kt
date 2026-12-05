@@ -25,11 +25,15 @@ import com.example.data.local.SpotifyHistoryParser
 import com.example.service.LiveNowPlaying
 import com.example.service.LivePlaybackMonitor
 import com.example.service.MusicAppFilter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,10 +91,16 @@ class PhasesViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(PhasesUiState())
     val uiState: StateFlow<PhasesUiState> = _uiState.asStateFlow()
 
+    private val vmExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        if (throwable !is CancellationException) {
+            _uiState.update { it.copy(isRefreshingMetadata = false) }
+        }
+    }
+
     init {
         refreshLiveListenerStatus()
 
-        viewModelScope.launch {
+        viewModelScope.launch(vmExceptionHandler) {
             val prefsFlow = combine(
                 themeRepository.isDarkMoonTheme,
                 themeRepository.trackingPreferences,
@@ -98,7 +108,7 @@ class PhasesViewModel(application: Application) : AndroidViewModel(application) 
 
             combine(
                 prefsFlow,
-                vaultRepository.allEvents,
+                vaultRepository.allEvents.catch { emit(emptyList()) },
                 selectedWindowFlow,
                 LivePlaybackMonitor.nowPlaying,
                 LivePlaybackMonitor.scrobbledCountThisSession,
@@ -120,7 +130,10 @@ class PhasesViewModel(application: Application) : AndroidViewModel(application) 
                     sessionScrobbles = sessionScrobbles,
                     detectedApps = detectedApps,
                 )
-            }.collect { bundle ->
+            }
+                .flowOn(Dispatchers.Default)
+                .catch { /* Keep last good UI state rather than crashing */ }
+                .collect { bundle ->
                 _uiState.update { state ->
                     val safeArtistIdx = if (bundle.snapshot.rotation.isEmpty()) {
                         0
@@ -253,9 +266,9 @@ class PhasesViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun removeNonMusicPlays() {
-        viewModelScope.launch {
+        viewModelScope.launch(vmExceptionHandler) {
             val removed = withContext(Dispatchers.IO) {
-                vaultRepository.removeNonMusicPlays()
+                runCatching { vaultRepository.removeNonMusicPlays() }.getOrDefault(0)
             }
             val msg = if (removed > 0) {
                 "Removed $removed non-music ${if (removed == 1) "play" else "plays"} from vault"
@@ -340,14 +353,14 @@ class PhasesViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun deletePlay(id: Long) {
-        viewModelScope.launch(Dispatchers.IO) {
-            vaultRepository.deleteEvent(id)
+        viewModelScope.launch(Dispatchers.IO + vmExceptionHandler) {
+            runCatching { vaultRepository.deleteEvent(id) }
         }
     }
 
     fun clearVault() {
-        viewModelScope.launch(Dispatchers.IO) {
-            vaultRepository.clearAll()
+        viewModelScope.launch(Dispatchers.IO + vmExceptionHandler) {
+            runCatching { vaultRepository.clearAll() }
         }
         _uiState.update { it.copy(importStatusMessage = "Local vault cleared") }
     }

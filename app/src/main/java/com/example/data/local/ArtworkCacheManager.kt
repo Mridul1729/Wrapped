@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -13,46 +14,95 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
 
-class ArtworkCacheManager(private val context: Context) {
+class ArtworkCacheManager(context: Context) {
+
+    private val appContext = context.applicationContext
 
     private val coversDir: File by lazy {
-        File(context.filesDir, "phases_art/covers").apply { mkdirs() }
+        File(appContext.filesDir, "phases_art/covers").apply { mkdirs() }
     }
 
     private val artistsDir: File by lazy {
-        File(context.filesDir, "phases_art/artists").apply { mkdirs() }
+        File(appContext.filesDir, "phases_art/artists").apply { mkdirs() }
     }
 
     fun isVerifiedArtistPortrait(path: String?): Boolean {
         if (path.isNullOrBlank() || !path.startsWith("/")) return false
         val file = File(path)
-        return file.exists() && file.name.startsWith("portrait_")
+        return file.exists() && file.name.startsWith("portrait_") && file.length() > 1024L
     }
 
     fun getExistingArtistPortrait(artistName: String): String? {
         val prefix = "portrait_${stableKey(artistName.trim().lowercase(Locale.US))}_"
-        return artistsDir.listFiles()
-            ?.firstOrNull { it.name.startsWith(prefix) && it.length() > 1024L }
-            ?.absolutePath
+        return runCatching {
+            artistsDir.listFiles()
+                ?.firstOrNull { it.name.startsWith(prefix) && it.length() > 1024L }
+                ?.absolutePath
+        }.getOrNull()
     }
 
     fun isHighResLocalFile(path: String?, minEdgePx: Int = 200): Boolean {
         if (path.isNullOrBlank() || !path.startsWith("/")) return false
-        val file = File(path)
-        if (!file.exists() || file.length() < 2048L) return false
-        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, opts)
-        return opts.outWidth >= minEdgePx && opts.outHeight >= minEdgePx
+        return runCatching {
+            val file = File(path)
+            if (!file.exists() || file.length() < 2048L) return@runCatching false
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+            opts.outWidth >= minEdgePx && opts.outHeight >= minEdgePx
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Converts Android 8+ HARDWARE bitmaps into bounded software ARGB_8888 copies so
+     * getPixel(), createScaledBitmap(), and compress() never crash with IllegalStateException.
+     */
+    fun toBoundedSoftwareCopy(source: Bitmap?, maxSizePx: Int = 640): Bitmap? {
+        if (source == null || source.isRecycled) return null
+        return runCatching {
+            val w = source.width
+            val h = source.height
+            if (w <= 0 || h <= 0) return@runCatching null
+
+            val isHardware = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                source.config == Bitmap.Config.HARDWARE
+            val software = if (isHardware) {
+                source.copy(Bitmap.Config.ARGB_8888, false) ?: return@runCatching null
+            } else {
+                source
+            }
+
+            val maxDim = maxOf(w, h)
+            val result = if (maxDim > maxSizePx) {
+                val scale = maxSizePx.toFloat() / maxDim.toFloat()
+                val newW = (w * scale).toInt().coerceAtLeast(1)
+                val newH = (h * scale).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(software, newW, newH, true)
+            } else if (software === source) {
+                software.copy(Bitmap.Config.ARGB_8888, false)
+            } else {
+                software
+            }
+
+            if (software !== source && software !== result && !software.isRecycled) {
+                software.recycle()
+            }
+            result
+        }.getOrNull()
     }
 
     fun isValidArtworkBitmap(bitmap: Bitmap?): Boolean {
         if (bitmap == null || bitmap.isRecycled) return false
-        val w = bitmap.width
-        val h = bitmap.height
-        if (w < 48 || h < 48) return false
-
-        // Reject solid single-color placeholder rectangles (common when notifications boot up)
         return runCatching {
+            val w = bitmap.width
+            val h = bitmap.height
+            if (w < 48 || h < 48) return@runCatching false
+
+            val isHardware = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                bitmap.config == Bitmap.Config.HARDWARE
+            // Avoid calling getPixel() on HARDWARE bitmaps (throws IllegalStateException on Android 8+)
+            if (isHardware) return@runCatching true
+
+            // Reject solid single-color placeholder rectangles (common when notifications boot up)
             val samples = intArrayOf(
                 bitmap.getPixel(w / 4, h / 4),
                 bitmap.getPixel(w / 2, h / 2),
@@ -70,7 +120,7 @@ class ArtworkCacheManager(private val context: Context) {
                 val db = kotlin.math.abs(Color.blue(px) - b0)
                 dr + dg + db > 18
             }
-        }.getOrDefault(true)
+        }.getOrDefault(false)
     }
 
     fun saveCoverArtwork(
@@ -78,18 +128,20 @@ class ArtworkCacheManager(private val context: Context) {
         artistName: String,
         trackOrAlbum: String,
     ): String? {
-        if (!isValidArtworkBitmap(bitmap)) return null
+        val src = bitmap ?: return null
+        if (!isValidArtworkBitmap(src)) return null
         val prefix = "cover_${stableKey("${artistName.trim().lowercase(Locale.US)}|${trackOrAlbum.trim().lowercase(Locale.US)}")}_"
-        return saveBitmapWithContentHash(bitmap!!, coversDir, prefix, maxSizePx = 640)
+        return saveBitmapWithContentHash(src, coversDir, prefix, maxSizePx = 640)
     }
 
     fun saveVerifiedArtistPortrait(
         bitmap: Bitmap?,
         artistName: String,
     ): String? {
-        if (!isValidArtworkBitmap(bitmap)) return null
+        val src = bitmap ?: return null
+        if (!isValidArtworkBitmap(src)) return null
         val prefix = "portrait_${stableKey(artistName.trim().lowercase(Locale.US))}_"
-        return saveBitmapWithContentHash(bitmap!!, artistsDir, prefix, maxSizePx = 640)
+        return saveBitmapWithContentHash(src, artistsDir, prefix, maxSizePx = 640)
     }
 
     fun saveFallbackArtistArtwork(
@@ -98,9 +150,10 @@ class ArtworkCacheManager(private val context: Context) {
     ): String? {
         // Never overwrite an already verified artist portrait with an album cover
         getExistingArtistPortrait(artistName)?.let { return it }
-        if (!isValidArtworkBitmap(bitmap)) return null
+        val src = bitmap ?: return null
+        if (!isValidArtworkBitmap(src)) return null
         val prefix = "artist_${stableKey(artistName.trim().lowercase(Locale.US))}_"
-        return saveBitmapWithContentHash(bitmap!!, artistsDir, prefix, maxSizePx = 512)
+        return saveBitmapWithContentHash(src, artistsDir, prefix, maxSizePx = 512)
     }
 
     fun saveArtworkFromUriString(
@@ -111,15 +164,16 @@ class ArtworkCacheManager(private val context: Context) {
         if (uriString.isNullOrBlank()) return null
         if (uriString.startsWith("/")) {
             val file = File(uriString)
-            if (file.exists()) return uriString
+            if (file.exists() && file.length() > 512L) return uriString
         }
         val parsed = runCatching { Uri.parse(uriString) }.getOrNull() ?: return null
         if (parsed.scheme == "content" || parsed.scheme == "file") {
-            val bitmap = runCatching {
-                context.contentResolver.openInputStream(parsed)?.use { stream ->
-                    BitmapFactory.decodeStream(stream)
+            val bytes = runCatching {
+                appContext.contentResolver.openInputStream(parsed)?.use { stream ->
+                    readBoundedBytes(stream, MAX_IMAGE_DOWNLOAD_BYTES)
                 }
             }.getOrNull()
+            val bitmap = bytes?.let { decodeSampledBitmap(it, maxEdgePx = 640) }
             if (bitmap != null) {
                 val saved = saveCoverArtwork(bitmap, artistName, trackOrAlbum)
                 if (!bitmap.isRecycled) bitmap.recycle()
@@ -154,8 +208,10 @@ class ArtworkCacheManager(private val context: Context) {
     }
 
     fun clearAllArtwork() {
-        coversDir.listFiles()?.forEach { it.delete() }
-        artistsDir.listFiles()?.forEach { it.delete() }
+        runCatching {
+            coversDir.listFiles()?.forEach { it.delete() }
+            artistsDir.listFiles()?.forEach { it.delete() }
+        }
     }
 
     private fun downloadBitmap(imageUrl: String?): Bitmap? {
@@ -170,9 +226,10 @@ class ArtworkCacheManager(private val context: Context) {
             }
             try {
                 if (conn.responseCode in 200..299) {
-                    conn.inputStream.use { stream ->
-                        BitmapFactory.decodeStream(stream)
-                    }
+                    val bytes = conn.inputStream.use { stream ->
+                        readBoundedBytes(stream, MAX_IMAGE_DOWNLOAD_BYTES)
+                    } ?: return@runCatching null
+                    decodeSampledBitmap(bytes, maxEdgePx = 640)
                 } else {
                     null
                 }
@@ -182,6 +239,38 @@ class ArtworkCacheManager(private val context: Context) {
         }.getOrNull()
     }
 
+    private fun readBoundedBytes(stream: java.io.InputStream, maxBytes: Int): ByteArray? {
+        val buffer = ByteArray(8 * 1024)
+        val out = ByteArrayOutputStream()
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    private fun decodeSampledBitmap(bytes: ByteArray, maxEdgePx: Int): Bitmap? {
+        if (bytes.isEmpty()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sampleSize = 1
+        while ((bounds.outWidth / sampleSize) > maxEdgePx * 2 ||
+            (bounds.outHeight / sampleSize) > maxEdgePx * 2
+        ) {
+            sampleSize *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
     private fun saveBitmapWithContentHash(
         bitmap: Bitmap,
         dir: File,
@@ -189,19 +278,23 @@ class ArtworkCacheManager(private val context: Context) {
         maxSizePx: Int,
     ): String? {
         return runCatching {
-            val scaled = scaleDownIfNeeded(bitmap, maxSizePx = maxSizePx)
+            val softwareCopy = toBoundedSoftwareCopy(bitmap, maxSizePx = maxSizePx) ?: return@runCatching null
+            if (!isValidArtworkBitmap(softwareCopy)) {
+                if (!softwareCopy.isRecycled) softwareCopy.recycle()
+                return@runCatching null
+            }
             val baos = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 92, baos)
-            if (scaled !== bitmap && !scaled.isRecycled) {
-                scaled.recycle()
+            softwareCopy.compress(Bitmap.CompressFormat.JPEG, 90, baos)
+            if (!softwareCopy.isRecycled) {
+                softwareCopy.recycle()
             }
             val bytes = baos.toByteArray()
-            if (bytes.size < 512) return null
+            if (bytes.size < 512) return@runCatching null
 
             val contentHash = stableBytesKey(bytes)
             val target = File(dir, "$prefix$contentHash.jpg")
             if (target.exists() && target.length() == bytes.size.toLong()) {
-                return target.absolutePath
+                return@runCatching target.absolutePath
             }
 
             // Remove older versions for this key so storage stays lean & Coil never sees stale paths
@@ -216,18 +309,6 @@ class ArtworkCacheManager(private val context: Context) {
         }.getOrNull()
     }
 
-    private fun scaleDownIfNeeded(bitmap: Bitmap, maxSizePx: Int): Bitmap {
-        val w = bitmap.width
-        val h = bitmap.height
-        if (w <= 0 || h <= 0) return bitmap
-        val maxDim = maxOf(w, h)
-        if (maxDim <= maxSizePx) return bitmap
-        val scale = maxSizePx.toFloat() / maxDim.toFloat()
-        val newW = (w * scale).toInt().coerceAtLeast(1)
-        val newH = (h * scale).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(bitmap, newW, newH, true)
-    }
-
     private fun stableKey(raw: String): String {
         return stableBytesKey(raw.toByteArray(Charsets.UTF_8)).take(14)
     }
@@ -235,5 +316,9 @@ class ArtworkCacheManager(private val context: Context) {
     private fun stableBytesKey(bytes: ByteArray): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
         return digest.take(8).joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        private const val MAX_IMAGE_DOWNLOAD_BYTES = 5 * 1024 * 1024
     }
 }

@@ -2,14 +2,13 @@ package com.example.data
 
 import com.example.data.local.ListeningEventEntity
 import com.example.service.MusicAppFilter
-import java.text.NumberFormat
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
 
 object PhasesAnalytics {
 
-    private val numberFormatter: NumberFormat = NumberFormat.getIntegerInstance(Locale.US)
+    private fun formatInt(value: Int): String = String.format(Locale.US, "%,d", value)
 
     fun computeSnapshot(
         events: List<ListeningEventEntity>,
@@ -106,7 +105,7 @@ object PhasesAnalytics {
                     minutesValue = agg.minutes.coerceAtLeast(1),
                     durationMs = agg.durationMs,
                     minutesLabel = shortLabel,
-                    orbitMinutesLabel = if (agg.minutes >= 1) "${numberFormatter.format(agg.minutes)}m" else shortLabel,
+                    orbitMinutesLabel = if (agg.minutes >= 1) "${formatInt(agg.minutes)}m" else shortLabel,
                     playsCount = agg.playsCount,
                     topTrack = agg.topTrack,
                     topTrackPlays = agg.topTrackPlays,
@@ -221,7 +220,7 @@ object PhasesAnalytics {
 
         val illumination = (36 + (moonrisePct * 0.56f)).roundToInt().coerceIn(18, 99)
         val minutesLoggedDisplay = when {
-            totalMinutes >= 10 -> numberFormatter.format(totalMinutes)
+            totalMinutes >= 10 -> formatInt(totalMinutes)
             totalMinutes >= 1 -> {
                 val remSecs = totalSeconds % 60L
                 if (remSecs == 0L) "${totalMinutes}m" else "${totalMinutes}m ${remSecs}s"
@@ -249,7 +248,7 @@ object PhasesAnalytics {
             illuminationPercent = illumination,
             phaseLabel = "$lunarTitle • $illumination%",
             playsCount = totalPlays,
-            playsLabel = "${numberFormatter.format(totalPlays)} $playsWord",
+            playsLabel = "${formatInt(totalPlays)} $playsWord",
             totalMinutes = totalMinutes,
             totalSeconds = totalSeconds,
             minutesLogged = minutesLoggedDisplay,

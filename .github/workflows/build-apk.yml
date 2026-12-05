@@ -33,15 +33,44 @@ jobs:
             yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
 
-      - name: Prepare debug keystore
+      - name: Restore cached debug keystore (fallback when debug.keystore.base64 is absent)
+        if: hashFiles('debug.keystore.base64') == ''
+        id: keystore-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: debug.keystore
+          key: phases-debug-keystore-v1
+
+      - name: Prepare consistent debug keystore
+        id: prepare-keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-          elif [ ! -f debug.keystore ]; then
+          GENERATED="false"
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "Using DEBUG_KEYSTORE_BASE64 repository secret."
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
+          elif [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
+            echo "Using committed debug.keystore.base64."
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+          elif [ -f debug.keystore ] && [ -s debug.keystore ]; then
+            echo "Reusing cached debug.keystore for consistent APK updates."
+          else
+            echo "Generating new persistent debug.keystore (will be cached for future updates)."
             keytool -genkeypair -v -keystore debug.keystore -storepass android \
               -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
               -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            GENERATED="true"
           fi
+          echo "generated=${GENERATED}" >> "$GITHUB_OUTPUT"
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA256|SHA-256" || true
+
+      - name: Save generated debug keystore to cache
+        if: steps.prepare-keystore.outputs.generated == 'true' && steps.keystore-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: debug.keystore
+          key: phases-debug-keystore-v1
 
       - name: Make gradlew executable
         run: chmod +x gradlew
@@ -53,7 +82,11 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --tests com.example.ExampleUnitTest
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug
+        run: |
+          NEXT_CODE=$((GITHUB_RUN_NUMBER + 1))
+          NEXT_NAME="1.1.${GITHUB_RUN_NUMBER}"
+          echo "Building Phases APK versionCode=${NEXT_CODE} versionName=${NEXT_NAME}"
+          ./gradlew :app:assembleDebug -PappVersionCode="${NEXT_CODE}" -PappVersionName="${NEXT_NAME}"
 
       - name: Build Signed Release APK (if secrets are configured)
         env:
@@ -62,9 +95,11 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            NEXT_CODE=$((GITHUB_RUN_NUMBER + 1))
+            NEXT_NAME="1.1.${GITHUB_RUN_NUMBER}"
             export KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks"
-            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
-            ./gradlew :app:assembleRelease
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_PATH"
+            ./gradlew :app:assembleRelease -PappVersionCode="${NEXT_CODE}" -PappVersionName="${NEXT_NAME}"
           else
             echo "Release signing secrets not set; skipping release APK."
           fi

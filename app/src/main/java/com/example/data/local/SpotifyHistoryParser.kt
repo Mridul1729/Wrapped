@@ -8,15 +8,11 @@ import org.json.JSONObject
 
 object SpotifyHistoryParser {
 
-    private val isoFormatMillis = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
-    private val isoFormatSec = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
-    private val accountDataFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
+    private val timestampPatterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd HH:mm",
+    )
 
     fun parseJson(jsonText: String): List<ListeningEventEntity> {
         val trimmed = jsonText.trim()
@@ -121,9 +117,14 @@ object SpotifyHistoryParser {
 
     private fun parseTimestamp(raw: String?): Long? {
         if (raw.isNullOrBlank()) return null
-        return runCatching { isoFormatSec.parse(raw)?.time }.getOrNull()
-            ?: runCatching { isoFormatMillis.parse(raw)?.time }.getOrNull()
-            ?: runCatching { accountDataFormat.parse(raw)?.time }.getOrNull()
+        val utc = TimeZone.getTimeZone("UTC")
+        for (pattern in timestampPatterns) {
+            val parsed = runCatching {
+                SimpleDateFormat(pattern, Locale.US).apply { timeZone = utc }.parse(raw)?.time
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return null
     }
 
     fun inferGenre(artist: String, track: String): String {
